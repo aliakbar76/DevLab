@@ -1,0 +1,26 @@
+# Isolated E2E PostgreSQL — never use for local development data.
+# Project name isolates containers/volumes from the main docker-compose stack.
+name: devlab-e2e
+
+services:
+  postgres-e2e:
+    image: postgres:16-alpine
+    container_name: devlab-postgres-e2e
+    restart: 'no'
+    ports:
+      - '5435:5432'
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_e2e_bootstrap
+      POSTGRES_DB: postgres
+    volumes:
+      - devlab_e2e_postgres_data:/var/lib/postgresql/data
+      - ./init-e2e-db.sql:/docker-entrypoint-initdb.d/01-init-e2e-db.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  devlab_e2e_postgres_data:

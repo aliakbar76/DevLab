@@ -1,0 +1,15 @@
+{
+  "extends": "@devlab/typescript-config/base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM"],
+    "types": ["node"],
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@e2e/*": ["./*"]
+    }
+  },
+  "include": ["./**/*.ts"]
+}

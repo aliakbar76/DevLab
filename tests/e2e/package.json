@@ -1,0 +1,40 @@
+{
+  "name": "@devlab/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "e2e": "node ./scripts/run-e2e.mjs",
+    "e2e:smoke": "node ./scripts/run-e2e.mjs --project=smoke",
+    "e2e:web": "node ./scripts/run-e2e.mjs --project=web",
+    "e2e:admin": "node ./scripts/run-e2e.mjs --project=admin",
+    "e2e:api": "node ./scripts/run-e2e.mjs --project=api",
+    "e2e:authorization": "node ./scripts/run-e2e.mjs --project=authorization",
+    "e2e:cross-browser": "node ./scripts/run-e2e.mjs --project=cross-browser-chromium --project=cross-browser-firefox --project=cross-browser-webkit",
+    "e2e:headed": "node ./scripts/run-e2e.mjs --headed",
+    "e2e:ui": "node ./scripts/run-e2e.mjs --ui",
+    "e2e:debug": "node ./scripts/run-e2e.mjs --debug",
+    "e2e:list": "node ./scripts/run-e2e.mjs --list",
+    "e2e:repeat": "node ./scripts/run-e2e.mjs --repeat-each=3",
+    "e2e:report": "playwright show-report",
+    "e2e:smoke:prod": "node ./scripts/run-e2e.mjs --mode=prod-smoke --project=prod-smoke",
+    "test:guard": "tsx --test ./config/database-guard.test.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@devlab/contracts": "workspace:*",
+    "@devlab/database": "workspace:*",
+    "zod": "^3.25.28"
+  },
+  "devDependencies": {
+    "@devlab/eslint-config": "workspace:*",
+    "@devlab/typescript-config": "workspace:*",
+    "@playwright/test": "^1.51.1",
+    "@types/node": "^22.15.21",
+    "dotenv": "^18.0.10",
+    "eslint": "^9.27.0",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3"
+  }
+}
