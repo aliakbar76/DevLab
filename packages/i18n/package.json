@@ -1,0 +1,20 @@
+{
+  "name": "@devlab/i18n",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./messages": "./src/messages/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@devlab/eslint-config": "workspace:*",
+    "@devlab/typescript-config": "workspace:*",
+    "eslint": "^9.27.0",
+    "typescript": "^5.8.3"
+  }
+}

@@ -30,7 +30,7 @@ cp .env apps/api/.env
 cp .env apps/web/.env.local
 cp .env apps/admin/.env.local
 
-# 3. Start PostgreSQL (host 5433 → container 5432)
+# 3. Start PostgreSQL (host 5434 → container 5432)
 pnpm docker:up
 
 # 4. Generate Prisma client, migrate, and seed
@@ -61,7 +61,7 @@ See [`.env.example`](.env.example).
 | Web | 3000 | `@devlab/web` |
 | Admin | 3001 | `@devlab/admin` |
 | API | 4400 | `@devlab/api` |
-| PostgreSQL | 5433→5432 | Docker Compose (host 5433 → container 5432) |
+| PostgreSQL | 5434→5432 | Docker Compose (host 5434 → container 5432) |
 
 API docs: [http://localhost:4400/docs](http://localhost:4400/docs)
 
@@ -75,7 +75,9 @@ pnpm docker:up        # Start PostgreSQL
 pnpm docker:down      # Stop PostgreSQL
 pnpm db:generate      # Prisma generate
 pnpm db:migrate       # Create/apply migrations (dev)
-pnpm db:seed          # Seed deterministic demo data
+pnpm db:seed          # Seed the small baseline dataset (also used by E2E)
+pnpm db:seed:demo     # Upsert the richer local demo dataset
+pnpm db:seed:demo:reset  # Wipe and reseed the approved local demo database only
 pnpm dev              # Start all apps
 pnpm build            # Build all packages/apps
 pnpm lint             # Lint
@@ -113,6 +115,11 @@ DevLab does **not** ship real authentication in the baseline.
 
 - [Architecture overview](docs/architecture/OVERVIEW.md)
 - [Development conventions](docs/development/CONVENTIONS.md)
+- [Design system](docs/design-system/README.md)
+- [Internationalization](docs/i18n/README.md)
+- [Demo data](docs/demo-data/README.md)
+- [Design review captures](docs/design-review/README.md)
+- [Persian quick start](docs/fa/QUICKSTART.md)
 - [Episode branching workflow](docs/episodes/README.md)
 - [Baseline scope](docs/BASELINE_SCOPE.md)
 - [Baseline report](docs/DEVLAB_BASELINE_REPORT.md)

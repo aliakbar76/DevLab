@@ -1,5 +1,4 @@
 import type { Page } from '@playwright/test';
-import { acceptNextDialog, dismissNextDialog } from '../helpers/dialogs';
 
 export class ProjectDetailsPage {
   constructor(private readonly page: Page) {}
@@ -21,13 +20,13 @@ export class ProjectDetailsPage {
   }
 
   async deleteAndConfirm() {
-    acceptNextDialog(this.page);
     await this.page.getByRole('button', { name: /delete/i }).click();
+    await this.page.getByRole('dialog').getByRole('button', { name: /^delete$/i }).click();
   }
 
   async deleteAndCancel() {
-    dismissNextDialog(this.page);
     await this.page.getByRole('button', { name: /delete/i }).click();
+    await this.page.getByRole('dialog').getByRole('button', { name: /^cancel$/i }).click();
   }
 
   tasksLink() {

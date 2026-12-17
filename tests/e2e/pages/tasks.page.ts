@@ -1,5 +1,4 @@
 import type { Page } from '@playwright/test';
-import { acceptNextDialog } from '../helpers/dialogs';
 
 export class TasksPage {
   constructor(private readonly page: Page) {}
@@ -31,7 +30,7 @@ export class TasksPage {
 
   async deleteTask(title: string) {
     const row = this.page.locator('div', { hasText: title }).first();
-    acceptNextDialog(this.page);
     await row.getByRole('button', { name: /delete/i }).click();
+    await this.page.getByRole('dialog').getByRole('button', { name: /^delete$/i }).click();
   }
 }

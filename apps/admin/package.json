@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@devlab/contracts": "workspace:*",
+    "@devlab/i18n": "workspace:*",
     "@devlab/ui": "workspace:*",
     "@tanstack/react-query": "^5.76.1",
     "lucide-react": "^0.511.0",

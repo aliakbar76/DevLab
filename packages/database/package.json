@@ -16,6 +16,8 @@
     "migrate:dev": "prisma migrate dev",
     "migrate:deploy": "prisma migrate deploy",
     "seed": "tsx --env-file=../../.env --env-file=.env prisma/seed.ts",
+    "seed:demo": "tsx --env-file=../../.env --env-file=.env prisma/seed-demo.ts",
+    "seed:demo:reset": "tsx --env-file=../../.env --env-file=.env prisma/seed-demo.ts --reset",
     "studio": "prisma studio",
     "typecheck": "tsc --noEmit",
     "lint": "eslint ."

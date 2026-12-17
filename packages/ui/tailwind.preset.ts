@@ -1,4 +1,4 @@
-/** Shared semantic color tokens mapped to CSS variables in globals.css */
+/** Shared semantic color tokens mapped to CSS variables in globals.css. */
 export const devlabTailwindTheme = {
   extend: {
     colors: {
@@ -19,6 +19,18 @@ export const devlabTailwindTheme = {
         DEFAULT: 'hsl(var(--destructive))',
         foreground: 'hsl(var(--destructive-foreground))',
       },
+      success: {
+        DEFAULT: 'hsl(var(--success))',
+        foreground: 'hsl(var(--success-foreground))',
+      },
+      warning: {
+        DEFAULT: 'hsl(var(--warning))',
+        foreground: 'hsl(var(--warning-foreground))',
+      },
+      info: {
+        DEFAULT: 'hsl(var(--info))',
+        foreground: 'hsl(var(--info-foreground))',
+      },
       muted: {
         DEFAULT: 'hsl(var(--muted))',
         foreground: 'hsl(var(--muted-foreground))',
@@ -35,6 +47,19 @@ export const devlabTailwindTheme = {
         DEFAULT: 'hsl(var(--card))',
         foreground: 'hsl(var(--card-foreground))',
       },
+      surface: {
+        DEFAULT: 'hsl(var(--surface))',
+        foreground: 'hsl(var(--surface-foreground))',
+        muted: {
+          DEFAULT: 'hsl(var(--surface-muted))',
+          foreground: 'hsl(var(--surface-muted-foreground))',
+        },
+      },
+      status: {
+        todo: 'hsl(var(--status-todo))',
+        progress: 'hsl(var(--status-progress))',
+        done: 'hsl(var(--status-done))',
+      },
     },
     borderRadius: {
       lg: 'var(--radius)',
@@ -42,8 +67,9 @@ export const devlabTailwindTheme = {
       sm: 'calc(var(--radius) - 4px)',
     },
     fontFamily: {
-      sans: ['var(--font-sans)'],
-      mono: ['var(--font-mono)'],
+      sans: ['var(--font-sans)', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+      fa: ['var(--font-fa)', 'var(--font-sans)', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+      mono: ['var(--font-mono)', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
     },
   },
 };

@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import type { CreateProjectInput, UpdateProjectInput } from '@devlab/contracts';
+import type { CreateProjectInput, ProjectSummary, UpdateProjectInput } from '@devlab/contracts';
 import { MembershipService } from '../membership/membership.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -10,14 +10,50 @@ export class ProjectsService {
     private readonly memberships: MembershipService,
   ) {}
 
-  listForUser(userId: string) {
-    return this.prisma.project.findMany({
-      where: {
-        memberships: {
-          some: { userId },
+  /**
+   * Membership-scoped project list with task and member counts.
+   * Done counts come from one grouped query, not a per-project task load.
+   */
+  async listForUser(userId: string): Promise<ProjectSummary[]> {
+    const [projects, doneGroups] = await this.prisma.$transaction(async (tx) => {
+      const visibleProjects = await tx.project.findMany({
+        where: {
+          memberships: {
+            some: { userId },
+          },
         },
-      },
-      orderBy: { updatedAt: 'desc' },
+        orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+        include: {
+          _count: {
+            select: { tasks: true, memberships: true },
+          },
+        },
+      });
+      const doneCounts = await tx.task.groupBy({
+        by: ['projectId'],
+        where: {
+          status: 'DONE',
+          project: {
+            memberships: {
+              some: { userId },
+            },
+          },
+        },
+        _count: { _all: true },
+      });
+      return [visibleProjects, doneCounts] as const;
+    });
+
+    const doneByProject = new Map(doneGroups.map((row) => [row.projectId, row._count._all]));
+
+    return projects.map((project) => {
+      const { _count, ...rest } = project;
+      return {
+        ...rest,
+        taskCount: _count.tasks,
+        doneCount: doneByProject.get(project.id) ?? 0,
+        memberCount: _count.memberships,
+      };
     });
   }
 

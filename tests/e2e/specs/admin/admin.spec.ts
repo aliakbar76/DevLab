@@ -1,10 +1,11 @@
 import { test, expect } from '../../fixtures';
 import { SEED_PROJECTS, SEED_USERS } from '../../config/constants';
+import { newEnglishContext } from '../../helpers/locale';
 import { AdminPage } from '../../pages/admin.page';
 
 test.describe('Admin application', () => {
   test('dashboard renders totals from the real API', async ({ browser, env }) => {
-    const context = await browser.newContext({ baseURL: env.ADMIN_URL });
+    const context = await newEnglishContext(browser, env.ADMIN_URL);
     const page = await context.newPage();
     try {
       const admin = new AdminPage(page);
@@ -20,7 +21,7 @@ test.describe('Admin application', () => {
   });
 
   test('users page lists seeded users', async ({ browser, env }) => {
-    const context = await browser.newContext({ baseURL: env.ADMIN_URL });
+    const context = await newEnglishContext(browser, env.ADMIN_URL);
     const page = await context.newPage();
     try {
       const admin = new AdminPage(page);
@@ -33,7 +34,7 @@ test.describe('Admin application', () => {
   });
 
   test('projects page lists seeded projects', async ({ browser, env }) => {
-    const context = await browser.newContext({ baseURL: env.ADMIN_URL });
+    const context = await newEnglishContext(browser, env.ADMIN_URL);
     const page = await context.newPage();
     try {
       const admin = new AdminPage(page);
@@ -46,7 +47,7 @@ test.describe('Admin application', () => {
   });
 
   test('tasks page lists cross-project tasks', async ({ browser, env }) => {
-    const context = await browser.newContext({ baseURL: env.ADMIN_URL });
+    const context = await newEnglishContext(browser, env.ADMIN_URL);
     const page = await context.newPage();
     try {
       const admin = new AdminPage(page);

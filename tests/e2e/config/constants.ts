@@ -26,6 +26,9 @@ export const SEED_PROJECTS = {
 } as const;
 
 export const DEMO_USER_STORAGE_KEY = 'devlab.demoUserId';
+
+/** Matches `@devlab/i18n` LOCALE_COOKIE. Playwright forces the English catalog. */
+export const LOCALE_COOKIE = 'devlab.locale';
 export const E2E_ENV_MARKER = 'devlab-e2e-approved';
 
 export const APPROVED_E2E_DB = {

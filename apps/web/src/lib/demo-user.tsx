@@ -1,7 +1,9 @@
 'use client';
 
 import * as React from 'react';
-import type { User } from '@devlab/contracts';
+import { useQueryClient } from '@tanstack/react-query';
+import { DEFAULT_DEMO_USER_ID, type User } from '@devlab/contracts';
+import { queryKeys } from '@/lib/query-keys';
 
 const STORAGE_KEY = 'devlab.demoUserId';
 
@@ -16,15 +18,19 @@ type DemoUserContextValue = {
 const DemoUserContext = React.createContext<DemoUserContextValue | null>(null);
 
 export function DemoUserProvider({ children }: { children: React.ReactNode }) {
+  const queryClient = useQueryClient();
   const [demoUserId, setDemoUserIdState] = React.useState<string | null>(null);
   const [users, setUsers] = React.useState<User[]>([]);
   const [ready, setReady] = React.useState(false);
+  const previousUserId = React.useRef<string | null>(null);
 
   React.useEffect(() => {
     const stored = window.localStorage.getItem(STORAGE_KEY);
-    if (stored) {
-      setDemoUserIdState(stored);
+    const nextId = stored && stored.length > 0 ? stored : DEFAULT_DEMO_USER_ID;
+    if (nextId !== stored) {
+      window.localStorage.setItem(STORAGE_KEY, nextId);
     }
+    setDemoUserIdState(nextId);
     setReady(true);
   }, []);
 
@@ -34,11 +40,19 @@ export function DemoUserProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   React.useEffect(() => {
-    if (!ready || demoUserId || users.length === 0) {
-      return;
-    }
-    setDemoUserId(users[0]!.id);
+    if (!ready || demoUserId || users.length === 0) return;
+    const preferred = users.find((user) => user.id === DEFAULT_DEMO_USER_ID) ?? users[0];
+    if (!preferred) return;
+    setDemoUserId(preferred.id);
   }, [ready, demoUserId, users, setDemoUserId]);
+
+  React.useEffect(() => {
+    if (!demoUserId) return;
+    if (previousUserId.current && previousUserId.current !== demoUserId) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+    }
+    previousUserId.current = demoUserId;
+  }, [demoUserId, queryClient]);
 
   const value = React.useMemo(
     () => ({ demoUserId, setDemoUserId, users, setUsers, ready }),

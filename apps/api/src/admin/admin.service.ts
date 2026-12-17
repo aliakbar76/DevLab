@@ -11,23 +11,25 @@ export class AdminService {
   constructor(private readonly prisma: PrismaService) {}
 
   async getStats(): Promise<AdminStats> {
-    const [users, projects, tasks, grouped, recentProjects, recentTasks] = await Promise.all([
-      this.prisma.user.count(),
-      this.prisma.project.count(),
-      this.prisma.task.count(),
-      this.prisma.task.groupBy({
-        by: ['status'],
-        _count: { _all: true },
-      }),
-      this.prisma.project.findMany({
-        orderBy: { createdAt: 'desc' },
-        take: 5,
-      }),
-      this.prisma.task.findMany({
-        orderBy: { createdAt: 'desc' },
-        take: 8,
-      }),
-    ]);
+    const [users, projects, tasks, memberships, grouped, recentProjects, recentTasks] =
+      await Promise.all([
+        this.prisma.user.count(),
+        this.prisma.project.count(),
+        this.prisma.task.count(),
+        this.prisma.projectMembership.count(),
+        this.prisma.task.groupBy({
+          by: ['status'],
+          _count: { _all: true },
+        }),
+        this.prisma.project.findMany({
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+        }),
+        this.prisma.task.findMany({
+          orderBy: { createdAt: 'desc' },
+          take: 8,
+        }),
+      ]);
 
     const tasksByStatus: Record<TaskStatus, number> = {
       TODO: 0,
@@ -40,7 +42,7 @@ export class AdminService {
     }
 
     return {
-      totals: { users, projects, tasks },
+      totals: { users, projects, tasks, memberships },
       tasksByStatus,
       recentProjects,
       recentTasks,

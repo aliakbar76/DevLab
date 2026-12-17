@@ -1,5 +1,5 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test';
-import { DEMO_USER_STORAGE_KEY } from '../config/constants';
+import { DEMO_USER_STORAGE_KEY, LOCALE_COOKIE } from '../config/constants';
 
 /**
  * Demo identity is a local educational fixture — not production authentication.
@@ -14,6 +14,13 @@ export async function createIdentityContext(
 ): Promise<{ context: BrowserContext; page: Page }> {
   const origin = new URL(options.baseURL).origin;
   const context = await browser.newContext({ baseURL: options.baseURL });
+  await context.addCookies([
+    {
+      name: LOCALE_COOKIE,
+      value: 'en',
+      url: origin,
+    },
+  ]);
 
   await context.addInitScript(
     ({ key, userId, trustedOrigin }) => {

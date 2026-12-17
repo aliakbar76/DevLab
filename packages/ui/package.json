@@ -14,8 +14,14 @@
     "lint": "eslint ."
   },
   "peerDependencies": {
+    "next": "^15.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "next": {
+      "optional": true
+    }
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.14",

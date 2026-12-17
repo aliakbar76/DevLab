@@ -1,6 +1,7 @@
 import { test, expect, SEED_USERS } from '../../fixtures';
 import { SEED_PROJECTS } from '../../config/constants';
 import { DEMO_USER_HEADER } from '@devlab/contracts';
+import { newEnglishContext } from '../../helpers/locale';
 
 test.describe('Smoke @smoke @prod-smoke', () => {
   test('web application loads without unexpected error UI', async ({ asUser }) => {
@@ -12,7 +13,7 @@ test.describe('Smoke @smoke @prod-smoke', () => {
 
   test('admin application loads dashboard', async ({ browser, env }) => {
     // Admin hardcodes Ava — no demo switcher. Do not invent authorization here.
-    const context = await browser.newContext({ baseURL: env.ADMIN_URL });
+    const context = await newEnglishContext(browser, env.ADMIN_URL);
     const page = await context.newPage();
     try {
       await page.goto('/');

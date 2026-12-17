@@ -15,8 +15,15 @@ export const projectSchema = z.object({
   updatedAt: z.coerce.date(),
 });
 
+export const projectSummarySchema = projectSchema.extend({
+  taskCount: z.number().int().nonnegative(),
+  doneCount: z.number().int().nonnegative(),
+  memberCount: z.number().int().nonnegative(),
+});
+
 export type CreateProjectInput = z.infer<typeof createProjectSchema>;
 export type UpdateProjectInput = z.infer<typeof updateProjectSchema>;
 export type Project = z.infer<typeof projectSchema>;
+export type ProjectSummary = z.infer<typeof projectSummarySchema>;
 
 export const projectListSchema = z.array(projectSchema);
