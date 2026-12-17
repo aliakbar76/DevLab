@@ -1,13 +1,13 @@
 # Membership authorization matrix
 
-Demo identity (`x-demo-user-id`) is a **local educational fixture**, not production authentication.
+Authentication uses JWT bearer access tokens. The retired `x-demo-user-id` header cannot authenticate a caller.
 
 Missing membership returns **HTTP 404** (`Project not found`) to avoid disclosing protected resources.
 
 ## Project & task API
 
-| Endpoint | Authenticated member | Authenticated non-member | Missing/invalid identity | Nonexistent resource |
-| -------- | -------------------- | ------------------------ | ------------------------ | -------------------- |
+| Endpoint | Authenticated member | Authenticated non-member | Missing/invalid token | Nonexistent resource |
+| -------- | -------------------- | ------------------------ | --------------------- | -------------------- |
 | `GET /projects` | Own memberships only | — | 401 | — |
 | `GET /projects/:id` | 200 | 404 | 401 | 404 |
 | `POST /projects` | 201 + membership | — | 401 | — |
@@ -20,12 +20,25 @@ Missing membership returns **HTTP 404** (`Project not found`) to avoid disclosin
 | `PATCH /tasks/:id` | 200 | 404 (no mutation) | 401 | 404 |
 | `DELETE /tasks/:id` | 200 | 404 (no mutation) | 401 | 404 |
 
-## Admin API (baseline limitation)
+## Auth API
 
 | Endpoint | Behavior |
 | -------- | -------- |
-| `GET /admin/stats` | Any valid demo user; **not** membership-scoped |
-| `GET /admin/projects` | All projects |
-| `GET /admin/tasks` | All tasks |
+| `POST /auth/login` | Public; trusted Origin + JSON; rate limited; sets HttpOnly refresh cookie |
+| `POST /auth/register` | Public; rate limited; creates non-admin user with no memberships |
+| `POST /auth/refresh` | Cookie + CSRF + trusted Origin; returns new access token |
+| `GET /auth/csrf` | Trusted Origin; bootstrap CSRF; `Cache-Control: no-store` |
+| `POST /auth/logout` | Bearer + CSRF; revokes current session |
+| `GET /auth/sessions` | Bearer; list own sessions only |
+| `DELETE /auth/sessions/:id` | Bearer + CSRF; revoke own session only |
+| `DELETE /auth/sessions` | Bearer + CSRF; revoke all own sessions |
+| `GET /auth/me` | Requires valid session-bound access token |
 
-This is an intentional educational baseline limitation and a future production security requirement. Do not treat Admin as production-grade authorization.
+## Admin API
+
+| Endpoint | Behavior |
+| -------- | -------- |
+| `GET /admin/*` | Requires authenticated **admin** (`isAdmin=true`); otherwise 403 |
+| `GET /users` | Admin only |
+
+Public registration never grants `isAdmin`.

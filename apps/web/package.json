@@ -11,6 +11,7 @@
     "lint": "eslint ."
   },
   "dependencies": {
+    "@devlab/auth": "workspace:*",
     "@devlab/contracts": "workspace:*",
     "@devlab/i18n": "workspace:*",
     "@devlab/ui": "workspace:*",

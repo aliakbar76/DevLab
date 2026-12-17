@@ -29,7 +29,17 @@ const envSchema = z.object({
   API_URL: z.string().url().default(`http://localhost:${DEFAULT_PORTS.api}`),
   NEXT_PUBLIC_API_URL: z.string().url().default(`http://localhost:${DEFAULT_PORTS.api}`),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('test'),
-  IDENTITY_MODE: z.literal('demo').default('demo'),
+  JWT_SECRET: z.string().min(32),
+  JWT_ISSUER: z.string().min(1).default('devlab-api'),
+  JWT_AUDIENCE: z.string().min(1).default('devlab-clients'),
+  JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+  REFRESH_TOKEN_PEPPER: z.string().min(32),
+  AUTH_SESSION_TTL_SECONDS: z.coerce.number().int().positive().default(604_800),
+  CORS_ORIGINS: z.string().min(1).default('http://localhost:3110,http://localhost:3111'),
+  AUTH_COOKIE_SECURE: z.enum(['true', 'false']).default('true'),
+  AUTH_REFRESH_MAX_ATTEMPTS: z.coerce.number().int().positive().default(100),
+  AUTH_REFRESH_WINDOW_SECONDS: z.coerce.number().int().positive().default(60),
+  DEV_SEED_PASSWORD: z.string().min(8),
   E2E_EVIDENCE_LABEL: z.string().optional(),
   E2E_WORKERS: z.coerce.number().int().positive().optional(),
   CI: z.string().optional(),
@@ -78,13 +88,6 @@ export function loadE2eEnvironment(options?: { runId?: string }): E2eEnvironment
     },
   });
 
-  // Demo identity must never run under NODE_ENV=production (mirrors API guard).
-  if (config.NODE_ENV === 'production') {
-    throw new Error(
-      'E2E environment refuses NODE_ENV=production while IDENTITY_MODE=demo. Use NODE_ENV=test for E2E runtimes.',
-    );
-  }
-
   const runId =
     options?.runId ??
     process.env.E2E_RUN_ID ??
@@ -112,7 +115,17 @@ export function applyE2eEnvToProcess(env: E2eEnvironment) {
   process.env.API_URL = env.API_URL;
   process.env.NEXT_PUBLIC_API_URL = env.NEXT_PUBLIC_API_URL;
   process.env.NODE_ENV = env.NODE_ENV;
-  process.env.IDENTITY_MODE = env.IDENTITY_MODE;
+  process.env.JWT_SECRET = env.JWT_SECRET;
+  process.env.JWT_ISSUER = env.JWT_ISSUER;
+  process.env.JWT_AUDIENCE = env.JWT_AUDIENCE;
+  process.env.JWT_ACCESS_TTL_SECONDS = String(env.JWT_ACCESS_TTL_SECONDS);
+  process.env.REFRESH_TOKEN_PEPPER = env.REFRESH_TOKEN_PEPPER;
+  process.env.AUTH_SESSION_TTL_SECONDS = String(env.AUTH_SESSION_TTL_SECONDS);
+  process.env.CORS_ORIGINS = env.CORS_ORIGINS;
+  process.env.AUTH_COOKIE_SECURE = env.AUTH_COOKIE_SECURE;
+  process.env.AUTH_REFRESH_MAX_ATTEMPTS = String(env.AUTH_REFRESH_MAX_ATTEMPTS);
+  process.env.AUTH_REFRESH_WINDOW_SECONDS = String(env.AUTH_REFRESH_WINDOW_SECONDS);
+  process.env.DEV_SEED_PASSWORD = env.DEV_SEED_PASSWORD;
   if (env.E2E_EVIDENCE_LABEL) {
     process.env.E2E_EVIDENCE_LABEL = env.E2E_EVIDENCE_LABEL;
   }

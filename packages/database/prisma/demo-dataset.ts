@@ -15,6 +15,12 @@ export type DemoUser = {
   id: string;
   name: string;
   email: string;
+  username: string;
+  usernameNormalized: string;
+  emailNormalized: string;
+  mobile: string;
+  mobileNormalized: string;
+  isAdmin: boolean;
 };
 
 export type DemoProject = {
@@ -96,107 +102,50 @@ function demoTimestamp(recency: number, index: number): Date {
   return new Date(CLOCK_ORIGIN + (recency * 20 + index) * 60 * 60 * 1000);
 }
 
+function demoUser(
+  id: string,
+  name: string,
+  email: string,
+  mobileIndex: number,
+  isAdmin = false,
+): DemoUser {
+  const emailNormalized = email.toLowerCase();
+  const username = emailNormalized.split('@')[0] ?? emailNormalized;
+  const mobile = `+4479111${String(mobileIndex).padStart(5, '0')}`;
+  return {
+    id,
+    name,
+    email: emailNormalized,
+    emailNormalized,
+    username,
+    usernameNormalized: username,
+    mobile,
+    mobileNormalized: mobile,
+    isAdmin,
+  };
+}
+
 const USERS: Record<UserKey, DemoUser> = {
-  ava: {
-    id: 'clseeduser000000000000001',
-    name: 'Ava Chen',
-    email: 'ava.chen@devlab.local',
-  },
-  marcus: {
-    id: 'clseeduser000000000000002',
-    name: 'Marcus Reed',
-    email: 'marcus.reed@devlab.local',
-  },
-  sofia: {
-    id: 'clseeduser000000000000003',
-    name: 'Sofia Alvarez',
-    email: 'sofia.alvarez@devlab.local',
-  },
-  noah: {
-    id: 'clseeduser000000000000004',
-    name: 'Noah Patel',
-    email: 'noah.patel@devlab.local',
-  },
-  elena: {
-    id: 'clseeduser000000000000005',
-    name: 'Elena Brooks',
-    email: 'elena.brooks@devlab.local',
-  },
-  leila: {
-    id: fixedId('cldemouser', 6),
-    name: 'Leila Karimi',
-    email: 'leila.karimi@devlab.local',
-  },
-  arman: {
-    id: fixedId('cldemouser', 7),
-    name: 'Arman Hosseini',
-    email: 'arman.hosseini@devlab.local',
-  },
-  maya: {
-    id: fixedId('cldemouser', 8),
-    name: 'Maya Okonkwo',
-    email: 'maya.okonkwo@devlab.local',
-  },
-  kenji: {
-    id: fixedId('cldemouser', 9),
-    name: 'Kenji Sato',
-    email: 'kenji.sato@devlab.local',
-  },
-  priya: {
-    id: fixedId('cldemouser', 10),
-    name: 'Priya Nair',
-    email: 'priya.nair@devlab.local',
-  },
-  jonas: {
-    id: fixedId('cldemouser', 11),
-    name: 'Jonas Keller',
-    email: 'jonas.keller@devlab.local',
-  },
-  fatima: {
-    id: fixedId('cldemouser', 12),
-    name: 'Fatima El-Sayed',
-    email: 'fatima.elsayed@devlab.local',
-  },
-  hugo: {
-    id: fixedId('cldemouser', 13),
-    name: 'Hugo Martins',
-    email: 'hugo.martins@devlab.local',
-  },
-  yara: {
-    id: fixedId('cldemouser', 14),
-    name: 'Yara Haddad',
-    email: 'yara.haddad@devlab.local',
-  },
-  owen: {
-    id: fixedId('cldemouser', 15),
-    name: 'Owen Blake',
-    email: 'owen.blake@devlab.local',
-  },
-  nina: {
-    id: fixedId('cldemouser', 16),
-    name: 'Nina Volkova',
-    email: 'nina.volkova@devlab.local',
-  },
-  samir: {
-    id: fixedId('cldemouser', 17),
-    name: 'Samir Ghosh',
-    email: 'samir.ghosh@devlab.local',
-  },
-  chloe: {
-    id: fixedId('cldemouser', 18),
-    name: 'Chloe Nguyen',
-    email: 'chloe.nguyen@devlab.local',
-  },
-  reza: {
-    id: fixedId('cldemouser', 19),
-    name: 'Reza Ahmadi',
-    email: 'reza.ahmadi@devlab.local',
-  },
-  hannah: {
-    id: fixedId('cldemouser', 20),
-    name: 'Hannah Berg',
-    email: 'hannah.berg@devlab.local',
-  },
+  ava: demoUser('clseeduser000000000000001', 'Ava Chen', 'ava.chen@devlab.local', 1, true),
+  marcus: demoUser('clseeduser000000000000002', 'Marcus Reed', 'marcus.reed@devlab.local', 2),
+  sofia: demoUser('clseeduser000000000000003', 'Sofia Alvarez', 'sofia.alvarez@devlab.local', 3),
+  noah: demoUser('clseeduser000000000000004', 'Noah Patel', 'noah.patel@devlab.local', 4),
+  elena: demoUser('clseeduser000000000000005', 'Elena Brooks', 'elena.brooks@devlab.local', 5),
+  leila: demoUser(fixedId('cldemouser', 6), 'Leila Karimi', 'leila.karimi@devlab.local', 6),
+  arman: demoUser(fixedId('cldemouser', 7), 'Arman Hosseini', 'arman.hosseini@devlab.local', 7),
+  maya: demoUser(fixedId('cldemouser', 8), 'Maya Okonkwo', 'maya.okonkwo@devlab.local', 8),
+  kenji: demoUser(fixedId('cldemouser', 9), 'Kenji Sato', 'kenji.sato@devlab.local', 9),
+  priya: demoUser(fixedId('cldemouser', 10), 'Priya Nair', 'priya.nair@devlab.local', 10),
+  jonas: demoUser(fixedId('cldemouser', 11), 'Jonas Keller', 'jonas.keller@devlab.local', 11),
+  fatima: demoUser(fixedId('cldemouser', 12), 'Fatima El-Sayed', 'fatima.elsayed@devlab.local', 12),
+  hugo: demoUser(fixedId('cldemouser', 13), 'Hugo Martins', 'hugo.martins@devlab.local', 13),
+  yara: demoUser(fixedId('cldemouser', 14), 'Yara Haddad', 'yara.haddad@devlab.local', 14),
+  owen: demoUser(fixedId('cldemouser', 15), 'Owen Blake', 'owen.blake@devlab.local', 15),
+  nina: demoUser(fixedId('cldemouser', 16), 'Nina Volkova', 'nina.volkova@devlab.local', 16),
+  samir: demoUser(fixedId('cldemouser', 17), 'Samir Ghosh', 'samir.ghosh@devlab.local', 17),
+  chloe: demoUser(fixedId('cldemouser', 18), 'Chloe Nguyen', 'chloe.nguyen@devlab.local', 18),
+  reza: demoUser(fixedId('cldemouser', 19), 'Reza Ahmadi', 'reza.ahmadi@devlab.local', 19),
+  hannah: demoUser(fixedId('cldemouser', 20), 'Hannah Berg', 'hannah.berg@devlab.local', 20),
 };
 
 const USER_ORDER: UserKey[] = [

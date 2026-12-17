@@ -8,19 +8,21 @@ This document separates what the DevLab baseline implements from what it intenti
 - PostgreSQL via Docker Compose
 - Prisma schema, initial migration, deterministic seed
 - NestJS + Fastify REST API with Swagger at `/docs`
-- Demo-only identity adapter (`x-demo-user-id`) with production refusal
+- JWT access-token authentication with Argon2id password hashing
+- Public Web registration (`POST /auth/register`) without email/mobile verification
+- Admin endpoints gated by `User.isAdmin`
 - Membership-scoped project and task CRUD
 - Shared Zod contracts as validation SSOT
-- Web app: overview, projects, tasks, settings, light/dark theme, demo user switcher
-- Admin app: dashboard stats, users, projects, tasks (local, non-privileged)
+- Web app: overview, projects, tasks, settings, login/register, light/dark theme
+- Admin app: dashboard stats, users, projects, tasks (admin-gated)
 - Baseline smoke tests for API start, DB, project/task create, status update
 - Documentation for architecture, conventions, episodes, and baseline report
 
 ## 2. Intentionally unimplemented features
 
-- JWT access tokens, refresh tokens, token rotation
-- Password hashing, OAuth, SSO, MFA, passkeys
-- Cookie/session authentication
+- Refresh token rotation / reuse-detection families (sessions exist without rotation)
+- OAuth, SSO, MFA, passkeys
+- Email/mobile verification, OTP, SMS, SMTP
 - Full RBAC / organization tenancy
 - Redis, BullMQ, Kafka, RabbitMQ
 - Kubernetes, API gateways, reverse proxies
@@ -46,8 +48,8 @@ Suggested episode themes (not implemented):
 
 ## 4. Known limitations
 
-- Demo identity is a local fixture, not security
-- Admin dashboard has no privileged authorization model
+- Access tokens are not revoked on logout (valid until `exp`)
+- Admin privilege is a boolean flag, not a full RBAC model
 - Membership is boolean only (no roles/permissions matrix)
 - No invitation flow for adding members through the UI
 - Smoke tests cover critical paths only

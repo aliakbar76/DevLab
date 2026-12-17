@@ -10,7 +10,7 @@ DevLab is a monorepo laboratory for teaching software engineering. The baseline 
 ┌────────────┐   ┌─────────────┐
 │  web:3000  │   │ admin:3001  │
 └─────┬──────┘   └──────┬──────┘
-      │  REST + x-demo-user-id
+      │  REST + Authorization: Bearer
       └──────────┬───────┘
                  ▼
           ┌────────────┐
@@ -18,7 +18,7 @@ DevLab is a monorepo laboratory for teaching software engineering. The baseline 
           └─────┬──────┘
                 ▼
        ┌─────────────────┐
-       │ PostgreSQL host:5433 → container:5432 │
+       │ PostgreSQL host:5434 → container:5432 │
        └─────────────────┘
 ```
 
@@ -26,9 +26,9 @@ DevLab is a monorepo laboratory for teaching software engineering. The baseline 
 
 | App | Responsibility | Not responsible for |
 | --- | --- | --- |
-| `web` | Membership-scoped project/task UX, demo user switching | Auth, admin aggregates |
-| `admin` | Local read-mostly ops dashboard | Privileged authorization |
-| `api` | REST resources, membership checks, demo identity | Background jobs, caching |
+| `web` | Membership-scoped project/task UX, login/register | Admin aggregates |
+| `admin` | Admin-gated ops dashboard (`isAdmin`) | Non-admin workspace UX |
+| `api` | REST resources, JWT auth, membership checks | Background jobs, caching |
 
 Apps never import each other.
 
@@ -38,6 +38,7 @@ Apps never import each other.
 | --- | --- |
 | `@devlab/contracts` | Single source of truth for Zod schemas and inferred types |
 | `@devlab/database` | Prisma schema, migrations, seed, client export |
+| `@devlab/auth` | Shared Zustand auth store, API client, login/register forms |
 | `@devlab/ui` | Shared primitives, theme tokens, light/dark styles |
 | `@devlab/typescript-config` | Shared compiler bases |
 | `@devlab/eslint-config` | Shared lint configs |
@@ -56,22 +57,25 @@ User 1──* Task (optional assignee)
 ## Identity seam
 
 ```text
-Request headers
-    → DemoIdentityGuard
-    → IdentityResolver (DemoIdentityAdapter)
-    → CurrentUser on request
-    → Controllers/services
+Authorization: Bearer <jwt>
+    → JwtAuthGuard (APP_GUARD)
+    → AccessTokenService verify (requires sid)
+    → AuthSession assertActive (expiry/revocation)
+    → CurrentUser + sessionId on request
+    → Controllers/services (+ AdminGuard when required)
 ```
 
-Future authentication episodes should replace `DemoIdentityAdapter` while keeping controllers free of header parsing.
+Refresh credentials use HttpOnly cookie `devlab_refresh` (Path=/auth) plus session-bound `X-CSRF-Token`. See `docs/episodes/refresh-token/README.md`.
+
+Public routes (`/health`, `/auth/login`, `/auth/register`, `/auth/refresh`, `/auth/csrf`) opt out with `@Public()`.
 
 ## Membership boundaries
 
-Every project and task read/write path asserts membership for the current demo user, including direct resource access (`GET /projects/:id`, `GET /tasks/:id`). Unauthorized access returns **404** to avoid leaking resource existence. This is intentionally not RBAC.
+Every project and task read/write path asserts membership for the authenticated user, including direct resource access (`GET /projects/:id`, `GET /tasks/:id`). Unauthorized access returns **404** to avoid leaking resource existence. This is intentionally not RBAC.
 
 ## API communication
 
-Frontends use a small typed `apiRequest` helper plus TanStack Query hooks. Contracts are shared Zod schemas from `@devlab/contracts`. The API validates requests with `ZodValidationPipe` / `createZodDto` so frontend and backend share one validation source.
+Frontends use `@devlab/auth` `apiRequest` (credentials + single-flight refresh) plus TanStack Query hooks. Contracts are shared Zod schemas from `@devlab/contracts`. The API validates requests with `ZodValidationPipe` / `createZodDto` so frontend and backend share one validation source.
 
 ## Extensibility without premature features
 

@@ -1,11 +1,11 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
-import { ApiSecurity, ApiTags } from '@nestjs/swagger';
-import { DemoIdentityGuard } from '../identity/demo-identity.guard';
+import { Controller, Get } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { AdminOnly } from '../auth/admin.decorator';
 import { AdminService } from './admin.service';
 
 @ApiTags('admin')
-@ApiSecurity('demo-user')
-@UseGuards(DemoIdentityGuard)
+@ApiBearerAuth('bearer')
+@AdminOnly()
 @Controller('admin')
 export class AdminController {
   constructor(private readonly adminService: AdminService) {}

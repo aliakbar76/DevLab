@@ -138,6 +138,6 @@ test.describe('Membership isolation @authorization', () => {
   test('web UI shows not-found for non-member project navigation', async ({ asUser }) => {
     const { page } = await asUser(SEED_USERS.noah.id);
     await page.goto(`/projects/${SEED_PROJECTS.platform.id}`);
-    await expect(page.getByText(/Project not found for this demo user/i)).toBeVisible();
+    await expect(page.getByText(/Project not found/i)).toBeVisible();
   });
 });

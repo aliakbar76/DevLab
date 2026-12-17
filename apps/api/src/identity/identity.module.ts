@@ -1,18 +1,9 @@
 import { Global, Module } from '@nestjs/common';
-import { DemoIdentityAdapter } from './demo-identity.adapter';
-import { DemoIdentityGuard } from './demo-identity.guard';
-import { IDENTITY_RESOLVER } from './identity.types';
 
+/**
+ * Identity types and the CurrentAuthUser decorator live here.
+ * Authentication is provided by AuthModule (JWT).
+ */
 @Global()
-@Module({
-  providers: [
-    DemoIdentityAdapter,
-    DemoIdentityGuard,
-    {
-      provide: IDENTITY_RESOLVER,
-      useExisting: DemoIdentityAdapter,
-    },
-  ],
-  exports: [IDENTITY_RESOLVER, DemoIdentityGuard],
-})
+@Module({})
 export class IdentityModule {}

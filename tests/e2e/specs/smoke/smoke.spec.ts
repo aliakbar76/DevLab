@@ -1,24 +1,24 @@
 import { test, expect, SEED_USERS } from '../../fixtures';
 import { SEED_PROJECTS } from '../../config/constants';
-import { DEMO_USER_HEADER } from '@devlab/contracts';
-import { newEnglishContext } from '../../helpers/locale';
+import { createIdentityContext } from '../../fixtures/identity.fixture';
+import { createApiContext } from '../../fixtures/api.fixture';
 
 test.describe('Smoke @smoke @prod-smoke', () => {
   test('web application loads without unexpected error UI', async ({ asUser }) => {
     const { page } = await asUser(SEED_USERS.ava.id);
-    await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.getByText(/unexpected application error/i)).toHaveCount(0);
   });
 
-  test('admin application loads dashboard', async ({ browser, env }) => {
-    // Admin hardcodes Ava — no demo switcher. Do not invent authorization here.
-    const context = await newEnglishContext(browser, env.ADMIN_URL);
-    const page = await context.newPage();
+  test('admin application loads dashboard for admin user', async ({ browser, env }) => {
+    const { context, page } = await createIdentityContext(browser, {
+      userId: SEED_USERS.ava.id,
+      baseURL: env.ADMIN_URL,
+      apiURL: env.API_URL,
+    });
     try {
-      await page.goto('/');
       await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
-      await expect(page.getByText(/not production admin authorization/i)).toBeVisible();
+      await expect(page.getByText(/restricted to designated administrators/i)).toBeVisible();
     } finally {
       await context.close();
     }
@@ -33,13 +33,19 @@ test.describe('Smoke @smoke @prod-smoke', () => {
     expect(await response.json()).toEqual({ status: 'ok' });
   });
 
-  test('seeded project data is available through the API', async ({ request, env }) => {
-    const response = await request.get(`${env.API_URL}/projects`, {
-      headers: { [DEMO_USER_HEADER]: SEED_USERS.ava.id },
+  test('seeded project data is available through the API', async ({ env }) => {
+    const api = await createApiContext({
+      baseURL: env.API_URL,
+      userId: SEED_USERS.ava.id,
     });
-    expect(response.status()).toBe(200);
-    const body = await response.json();
-    expect(body.some((p: { name: string }) => p.name === SEED_PROJECTS.platform.name)).toBe(true);
+    try {
+      const response = await api.get('/projects');
+      expect(response.status()).toBe(200);
+      const body = await response.json();
+      expect(body.some((p: { name: string }) => p.name === SEED_PROJECTS.platform.name)).toBe(true);
+    } finally {
+      await api.dispose();
+    }
   });
 
   test('web application communicates with the real API', async ({ asUser }) => {

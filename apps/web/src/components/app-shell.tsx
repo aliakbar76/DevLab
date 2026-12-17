@@ -1,7 +1,10 @@
 'use client';
 
 import * as React from 'react';
-import { FolderKanban, LayoutDashboard, Menu, Settings, X } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
+import { FolderKanban, LayoutDashboard, LogOut, Menu, Settings, X } from 'lucide-react';
+import { logout } from '@devlab/auth';
 import {
   AppShellLayout,
   IconButton,
@@ -9,11 +12,12 @@ import {
   NavigationProgress,
   ThemeSwitcher,
 } from '@devlab/ui';
-import { DemoUserSwitcher } from '@/components/demo-user-switcher';
 import { ShellSidebar, type ShellNavItem } from '@/components/shell-sidebar';
 import { useLocale } from '@/lib/locale';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
   const { locale, setLocale, t } = useLocale();
   const [collapsed, setCollapsed] = React.useState(false);
   const [mobileOpen, setMobileOpen] = React.useState(false);
@@ -47,6 +51,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
   }, [mobileOpen]);
 
+  async function handleLogout() {
+    await logout();
+    queryClient.clear();
+    router.replace('/login');
+  }
+
   return (
     <>
       <NavigationProgress />
@@ -76,7 +86,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {t('common.appName')}
             </span>
             <div className="ms-auto flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-1.5 overflow-x-auto sm:gap-2">
-              <DemoUserSwitcher />
               <LanguageSwitcher
                 compact
                 locale={locale}
@@ -92,6 +101,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 label={t('settings.themeGroup')}
                 labels={themeLabels}
               />
+              <IconButton label={t('navigation.logout')} variant="outline" onClick={handleLogout}>
+                <LogOut />
+              </IconButton>
             </div>
           </div>
         }

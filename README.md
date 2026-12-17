@@ -97,19 +97,22 @@ packages/
   contracts/           Shared Zod schemas and types
   ui/                  Shared UI primitives and theme
   typescript-config/   Shared TSConfig bases
+  auth/                Shared auth store, API client, login/register UI
   eslint-config/       Shared ESLint configs
 infrastructure/docker/ Local PostgreSQL Compose stack
 docs/                  Architecture, conventions, episodes, baseline scope
 ```
 
-## Demo identity (local only)
+## Authentication
 
-DevLab does **not** ship real authentication in the baseline.
+Phase 1 uses username/email + password login with short-lived JWT access tokens.
 
-- Seeded demo users can be selected in the web UI.
-- The selected user id is sent as `x-demo-user-id`.
-- The API resolves identity through an isolated demo adapter.
-- Production boot **refuses** `IDENTITY_MODE=demo`.
+- Web: `/login`, `/register`
+- Admin: `/login` (requires `isAdmin`; seed user `ava.chen`)
+- API: `Authorization: Bearer <access_token>`
+- Seed password: `DEV_SEED_PASSWORD` (development/test only)
+- Tokens stay in memory; a full reload requires signing in again
+- See [docs/episodes/authentication/README.md](docs/episodes/authentication/README.md)
 
 ## Documentation
 

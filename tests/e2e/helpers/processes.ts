@@ -3,8 +3,8 @@ import path from 'node:path';
 import type { E2eEnvironment } from '../config/environment';
 import { REPO_ROOT } from '../config/environment';
 import { waitForHttpOk } from './ready';
-import { DEMO_USER_HEADER } from '@devlab/contracts';
-import { SEED_USERS, SEED_PROJECTS } from '../config/constants';
+import { SEED_PROJECTS } from '../config/constants';
+import { loginAccessToken } from '../fixtures/api.fixture';
 
 export type ManagedProcess = {
   name: string;
@@ -48,7 +48,17 @@ export async function startApi(env: E2eEnvironment, mode: 'dev' | 'prod-smoke'):
     DATABASE_URL: env.DATABASE_URL,
     API_PORT: String(env.API_PORT),
     NODE_ENV: env.NODE_ENV,
-    IDENTITY_MODE: env.IDENTITY_MODE,
+    JWT_SECRET: env.JWT_SECRET,
+    JWT_ISSUER: env.JWT_ISSUER,
+    JWT_AUDIENCE: env.JWT_AUDIENCE,
+    JWT_ACCESS_TTL_SECONDS: String(env.JWT_ACCESS_TTL_SECONDS),
+    REFRESH_TOKEN_PEPPER: env.REFRESH_TOKEN_PEPPER,
+    AUTH_SESSION_TTL_SECONDS: String(env.AUTH_SESSION_TTL_SECONDS),
+    CORS_ORIGINS: env.CORS_ORIGINS,
+    AUTH_COOKIE_SECURE: env.AUTH_COOKIE_SECURE,
+    AUTH_REFRESH_MAX_ATTEMPTS: String(env.AUTH_REFRESH_MAX_ATTEMPTS),
+    AUTH_REFRESH_WINDOW_SECONDS: String(env.AUTH_REFRESH_WINDOW_SECONDS),
+    DEV_SEED_PASSWORD: env.DEV_SEED_PASSWORD,
     E2E_ENV_MARKER: env.E2E_ENV_MARKER,
   };
 
@@ -121,8 +131,13 @@ export async function verifyApiReady(env: E2eEnvironment) {
   let lastError = 'not checked';
   while (Date.now() < deadline) {
     try {
+      const accessToken = await loginAccessToken({
+        baseURL: env.API_URL,
+        identifier: 'ava.chen',
+        password: env.DEV_SEED_PASSWORD,
+      });
       const response = await fetch(`${env.API_URL}/projects`, {
-        headers: { [DEMO_USER_HEADER]: SEED_USERS.ava.id },
+        headers: { Authorization: `Bearer ${accessToken}` },
       });
       const body = await response.text();
       if (response.status === 200 && body.includes(SEED_PROJECTS.platform.name)) {

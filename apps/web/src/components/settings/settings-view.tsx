@@ -1,5 +1,8 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
+import { SessionsPanel, clearAuthentication, useAuthStore } from '@devlab/auth';
 import {
   Card,
   CardContent,
@@ -10,18 +13,59 @@ import {
   PageHeader,
   ThemeSwitcher,
 } from '@devlab/ui';
-import { DemoUserSwitcher } from '@/components/demo-user-switcher';
-import { useDemoUser } from '@/lib/demo-user';
 import { useLocale } from '@/lib/locale';
 
 export function SettingsView() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
   const { locale, setLocale, t } = useLocale();
-  const { demoUserId, users } = useDemoUser();
-  const currentUser = users.find((user) => user.id === demoUserId);
+  const user = useAuthStore((state) => state.user);
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <PageHeader title={t('settings.title')} description={t('settings.description')} />
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('settings.accountTitle')}</CardTitle>
+          <CardDescription>{t('settings.accountDescription')}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {user ? (
+            <p className="text-sm text-muted-foreground">
+              {t('settings.currentUser', { name: user.name, email: user.email })}
+            </p>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('auth.sessionsTitle')}</CardTitle>
+          <CardDescription>{t('auth.sessionsDescription')}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <SessionsPanel
+            labels={{
+              title: t('auth.sessionsTitle'),
+              description: t('auth.sessionsDescription'),
+              current: t('auth.sessionsCurrent'),
+              revoke: t('auth.sessionsRevoke'),
+              revokeAll: t('auth.sessionsRevokeAll'),
+              empty: t('auth.sessionsEmpty'),
+              loadError: t('auth.sessionsLoadError'),
+              statusActive: t('auth.sessionsActive'),
+              statusExpired: t('auth.sessionsExpired'),
+              statusRevoked: t('auth.sessionsRevoked'),
+            }}
+            onCurrentSessionRevoked={() => {
+              clearAuthentication();
+              queryClient.clear();
+              router.replace('/login');
+            }}
+          />
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>
@@ -55,21 +99,6 @@ export function SettingsView() {
               system: t('settings.themeSystemLabel'),
             }}
           />
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('settings.demoUserTitle')}</CardTitle>
-          <CardDescription>{t('settings.demoUserDescription')}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <DemoUserSwitcher />
-          {currentUser ? (
-            <p className="text-sm text-muted-foreground">
-              {t('settings.currentUser', { name: currentUser.name, email: currentUser.email })}
-            </p>
-          ) : null}
         </CardContent>
       </Card>
     </div>

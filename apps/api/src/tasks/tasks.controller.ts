@@ -1,9 +1,8 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
-import { ApiSecurity, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { createTaskSchema, updateTaskSchema } from '@devlab/contracts';
 import { createZodDto } from 'nestjs-zod';
-import { CurrentDemoUser } from '../identity/current-user.decorator';
-import { DemoIdentityGuard } from '../identity/demo-identity.guard';
+import { CurrentAuthUser } from '../identity/current-user.decorator';
 import type { CurrentUser } from '../identity/identity.types';
 import { TasksService } from './tasks.service';
 
@@ -11,15 +10,14 @@ class CreateTaskDto extends createZodDto(createTaskSchema) {}
 class UpdateTaskDto extends createZodDto(updateTaskSchema) {}
 
 @ApiTags('tasks')
-@ApiSecurity('demo-user')
-@UseGuards(DemoIdentityGuard)
+@ApiBearerAuth('bearer')
 @Controller()
 export class TasksController {
   constructor(private readonly tasksService: TasksService) {}
 
   @Get('projects/:projectId/tasks')
   listForProject(
-    @CurrentDemoUser() user: CurrentUser,
+    @CurrentAuthUser() user: CurrentUser,
     @Param('projectId') projectId: string,
   ) {
     return this.tasksService.listForProject(user.id, projectId);
@@ -27,7 +25,7 @@ export class TasksController {
 
   @Post('projects/:projectId/tasks')
   create(
-    @CurrentDemoUser() user: CurrentUser,
+    @CurrentAuthUser() user: CurrentUser,
     @Param('projectId') projectId: string,
     @Body() body: CreateTaskDto,
   ) {
@@ -35,13 +33,13 @@ export class TasksController {
   }
 
   @Get('tasks/:id')
-  getById(@CurrentDemoUser() user: CurrentUser, @Param('id') id: string) {
+  getById(@CurrentAuthUser() user: CurrentUser, @Param('id') id: string) {
     return this.tasksService.getByIdForUser(user.id, id);
   }
 
   @Patch('tasks/:id')
   update(
-    @CurrentDemoUser() user: CurrentUser,
+    @CurrentAuthUser() user: CurrentUser,
     @Param('id') id: string,
     @Body() body: UpdateTaskDto,
   ) {
@@ -49,7 +47,7 @@ export class TasksController {
   }
 
   @Delete('tasks/:id')
-  remove(@CurrentDemoUser() user: CurrentUser, @Param('id') id: string) {
+  remove(@CurrentAuthUser() user: CurrentUser, @Param('id') id: string) {
     return this.tasksService.remove(user.id, id);
   }
 }

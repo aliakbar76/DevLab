@@ -78,6 +78,7 @@ export const test = base.extend<E2eFixtures>({
       const { context, page } = await createIdentityContext(browser, {
         userId,
         baseURL: env.WEB_URL,
+        apiURL: env.API_URL,
       });
       opened.push(context);
       return { context, page };

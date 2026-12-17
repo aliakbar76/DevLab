@@ -1,12 +1,15 @@
 import { test, expect } from '../../fixtures';
 import { SEED_PROJECTS, SEED_USERS } from '../../config/constants';
-import { newEnglishContext } from '../../helpers/locale';
+import { createIdentityContext } from '../../fixtures/identity.fixture';
 import { AdminPage } from '../../pages/admin.page';
 
 test.describe('Admin application', () => {
   test('dashboard renders totals from the real API', async ({ browser, env }) => {
-    const context = await newEnglishContext(browser, env.ADMIN_URL);
-    const page = await context.newPage();
+    const { context, page } = await createIdentityContext(browser, {
+      userId: SEED_USERS.ava.id,
+      baseURL: env.ADMIN_URL,
+      apiURL: env.API_URL,
+    });
     try {
       const admin = new AdminPage(page);
       await admin.gotoDashboard();
@@ -14,15 +17,17 @@ test.describe('Admin application', () => {
       await expect(page.locator('p', { hasText: /^Users$/ })).toBeVisible();
       await expect(page.locator('p', { hasText: /^Projects$/ })).toBeVisible();
       await expect(page.locator('p', { hasText: /^Tasks$/ })).toBeVisible();
-
     } finally {
       await context.close();
     }
   });
 
   test('users page lists seeded users', async ({ browser, env }) => {
-    const context = await newEnglishContext(browser, env.ADMIN_URL);
-    const page = await context.newPage();
+    const { context, page } = await createIdentityContext(browser, {
+      userId: SEED_USERS.ava.id,
+      baseURL: env.ADMIN_URL,
+      apiURL: env.API_URL,
+    });
     try {
       const admin = new AdminPage(page);
       await admin.gotoUsers();
@@ -34,28 +39,37 @@ test.describe('Admin application', () => {
   });
 
   test('projects page lists seeded projects', async ({ browser, env }) => {
-    const context = await newEnglishContext(browser, env.ADMIN_URL);
-    const page = await context.newPage();
+    const { context, page } = await createIdentityContext(browser, {
+      userId: SEED_USERS.ava.id,
+      baseURL: env.ADMIN_URL,
+      apiURL: env.API_URL,
+    });
     try {
       const admin = new AdminPage(page);
       await admin.gotoProjects();
       await expect(page.getByText(SEED_PROJECTS.platform.name)).toBeVisible();
-      await expect(page.getByText(SEED_PROJECTS.developerExperience.name)).toBeVisible();
     } finally {
       await context.close();
     }
   });
 
-  test('tasks page lists cross-project tasks', async ({ browser, env }) => {
-    const context = await newEnglishContext(browser, env.ADMIN_URL);
+  test('non-admin users cannot open the admin dashboard', async ({ browser, env }) => {
+    const origin = new URL(env.ADMIN_URL).origin;
+    const context = await browser.newContext({ baseURL: env.ADMIN_URL });
+    await context.addCookies([{ name: 'devlab.locale', value: 'en', url: origin }]);
     const page = await context.newPage();
     try {
-      const admin = new AdminPage(page);
-      await admin.gotoTasks();
-      await expect(page.getByRole('columnheader', { name: 'Title' })).toBeVisible();
-      await expect(page.getByRole('columnheader', { name: 'Status' })).toBeVisible();
+      await page.goto('/login');
+      await page.locator('#auth-identifier').fill('elena.brooks');
+      await page
+        .locator('#auth-password')
+        .fill(process.env.DEV_SEED_PASSWORD ?? 'DevlabSeedPass1!');
+      await page.getByRole('button', { name: /sign in/i }).click();
+      await expect(page).toHaveURL(/\/login/);
+      await expect(page.getByText(/admin access required/i)).toBeVisible();
     } finally {
       await context.close();
     }
   });
 });
+

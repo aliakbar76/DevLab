@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { CreateProjectInput, ProjectSummary, UpdateProjectInput } from '@devlab/contracts';
+import { toPublicUser } from '../auth/user-mapper';
 import { MembershipService } from '../membership/membership.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -42,7 +43,7 @@ export class ProjectsService {
         _count: { _all: true },
       });
       return [visibleProjects, doneCounts] as const;
-    });
+    }, { timeout: 20_000 });
 
     const doneByProject = new Map(doneGroups.map((row) => [row.projectId, row._count._all]));
 
@@ -103,9 +104,22 @@ export class ProjectsService {
     await this.memberships.assertMember(userId, projectId);
     const memberships = await this.prisma.projectMembership.findMany({
       where: { projectId },
-      include: { user: true },
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            username: true,
+            email: true,
+            mobile: true,
+            isAdmin: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
+      },
       orderBy: { createdAt: 'asc' },
     });
-    return memberships.map((membership) => membership.user);
+    return memberships.map((membership) => toPublicUser(membership.user));
   }
 }

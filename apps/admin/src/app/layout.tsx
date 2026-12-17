@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
+import { AuthBootstrap } from '@devlab/auth';
 import { ThemeProvider } from '@devlab/ui';
 import {
   DEFAULT_LOCALE,
@@ -11,7 +12,6 @@ import {
   translate,
   type Locale,
 } from '@devlab/i18n';
-import { AdminShell } from '@/components/admin-shell';
 import { fontVariables } from '@/lib/fonts';
 import { LocaleProvider } from '@/lib/locale';
 import { QueryProvider } from '@/lib/query-provider';
@@ -46,7 +46,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <LocaleProvider initialLocale={locale}>
           <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
             <QueryProvider>
-              <AdminShell>{children}</AdminShell>
+              <AuthBootstrap>{children}</AuthBootstrap>
             </QueryProvider>
           </ThemeProvider>
         </LocaleProvider>

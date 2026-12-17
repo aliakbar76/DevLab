@@ -1,7 +1,10 @@
 'use client';
 
 import * as React from 'react';
-import { FolderKanban, LayoutDashboard, ListTodo, Menu, Users, X } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
+import { FolderKanban, LayoutDashboard, ListTodo, LogOut, Menu, Settings, Users, X } from 'lucide-react';
+import { logout } from '@devlab/auth';
 import {
   AppShellLayout,
   IconButton,
@@ -13,6 +16,8 @@ import { ShellSidebar, type ShellNavItem } from '@/components/shell-sidebar';
 import { useLocale } from '@/lib/locale';
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
   const { locale, setLocale, t } = useLocale();
   const [collapsed, setCollapsed] = React.useState(false);
   const [mobileOpen, setMobileOpen] = React.useState(false);
@@ -23,6 +28,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       { href: '/users', label: t('navigation.users'), icon: Users },
       { href: '/projects', label: t('navigation.projects'), icon: FolderKanban },
       { href: '/tasks', label: t('navigation.tasks'), icon: ListTodo },
+      { href: '/settings', label: t('navigation.settings'), icon: Settings },
     ],
     [t],
   );
@@ -46,6 +52,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       window.removeEventListener('keydown', onKey);
     };
   }, [mobileOpen]);
+
+  async function handleLogout() {
+    await logout();
+    queryClient.clear();
+    router.replace('/login');
+  }
 
   return (
     <>
@@ -91,6 +103,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 label={t('settings.themeGroup')}
                 labels={themeLabels}
               />
+              <IconButton label={t('navigation.logout')} variant="outline" onClick={handleLogout}>
+                <LogOut />
+              </IconButton>
             </div>
           </div>
         }

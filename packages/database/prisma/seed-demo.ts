@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import path from 'node:path';
 import { buildDemoDataset, type DemoDataset } from './demo-dataset';
+import { hashSeedPassword, requireSeedPassword } from './seed-auth';
 import {
   assertDemoDatabaseSafe,
   assertLiveDemoIdentity,
@@ -33,11 +34,26 @@ async function resetApprovedDemoTables(prisma: PrismaClient): Promise<void> {
 }
 
 async function upsertDataset(prisma: PrismaClient, dataset: DemoDataset): Promise<void> {
+  const passwordHash = await hashSeedPassword(requireSeedPassword());
+
   for (const user of dataset.users) {
     await prisma.user.upsert({
       where: { id: user.id },
-      update: { name: user.name, email: user.email },
-      create: user,
+      update: {
+        name: user.name,
+        email: user.email,
+        emailNormalized: user.emailNormalized,
+        username: user.username,
+        usernameNormalized: user.usernameNormalized,
+        mobile: user.mobile,
+        mobileNormalized: user.mobileNormalized,
+        isAdmin: user.isAdmin,
+        passwordHash,
+      },
+      create: {
+        ...user,
+        passwordHash,
+      },
     });
   }
 

@@ -18,9 +18,9 @@ import {
   StatMetric,
   StatusBadge,
 } from '@devlab/ui';
+import { useAuthStore } from '@devlab/auth';
 import { MemberAvatars } from '@/components/member-avatars';
-import { useDashboard, useUsers } from '@/hooks/use-api';
-import { useDemoUser } from '@/lib/demo-user';
+import { useDashboard } from '@/hooks/use-api';
 import { useLocale } from '@/lib/locale';
 import { percentComplete } from '@/lib/progress';
 import { errorMessage } from '@/lib/field-error';
@@ -28,10 +28,8 @@ import { STATUS_LABEL_PATH } from '@/lib/status';
 
 export function OverviewView() {
   const { t, locale } = useLocale();
-  const { demoUserId, users } = useDemoUser();
-  useUsers();
+  const currentUser = useAuthStore((state) => state.user);
   const dashboardQuery = useDashboard();
-  const currentUser = users.find((user) => user.id === demoUserId);
   const data = dashboardQuery.data;
 
   return (

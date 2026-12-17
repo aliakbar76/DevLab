@@ -1,18 +1,54 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test';
-import { DEMO_USER_STORAGE_KEY, LOCALE_COOKIE } from '../config/constants';
+import { LOCALE_COOKIE, SEED_USERS } from '../config/constants';
+import { E2E_USER_PASSWORD } from '../factories/user.factory';
+import { getUserCredentials } from '../factories/credentials';
+import { loginSession } from './api.fixture';
+
+const SEED_CREDENTIALS: Record<string, { identifier: string }> = {
+  [SEED_USERS.ava.id]: { identifier: 'ava.chen' },
+  [SEED_USERS.marcus.id]: { identifier: 'marcus.reed' },
+  [SEED_USERS.sofia.id]: { identifier: 'sofia.alvarez' },
+  [SEED_USERS.noah.id]: { identifier: 'noah.patel' },
+  [SEED_USERS.elena.id]: { identifier: 'elena.brooks' },
+};
+
+function resolveCredentials(
+  userId: string,
+  identifier?: string,
+  password?: string,
+): { identifier: string; password: string } {
+  if (identifier) {
+    return { identifier, password: password ?? E2E_USER_PASSWORD };
+  }
+  const registered = getUserCredentials(userId);
+  if (registered) {
+    return registered;
+  }
+  const seed = SEED_CREDENTIALS[userId];
+  if (seed) {
+    return { identifier: seed.identifier, password: password ?? E2E_USER_PASSWORD };
+  }
+  throw new Error(`Missing login identifier for user ${userId}`);
+}
 
 /**
- * Demo identity is a local educational fixture — not production authentication.
- * Web reads localStorage before selecting a default user; set it before first navigation.
+ * Authenticate a browser context for E2E.
+ * Injects an in-memory access-token bootstrap and the HttpOnly refresh cookie
+ * for the API host when available.
  */
 export async function createIdentityContext(
   browser: Browser,
   options: {
     userId: string;
     baseURL: string;
+    apiURL?: string;
+    identifier?: string;
+    password?: string;
   },
 ): Promise<{ context: BrowserContext; page: Page }> {
   const origin = new URL(options.baseURL).origin;
+  const apiURL = options.apiURL ?? process.env.API_URL ?? 'http://localhost:4500';
+  const apiOrigin = new URL(apiURL);
   const context = await browser.newContext({ baseURL: options.baseURL });
   await context.addCookies([
     {
@@ -22,19 +58,60 @@ export async function createIdentityContext(
     },
   ]);
 
+  const credentials = resolveCredentials(options.userId, options.identifier, options.password);
+
+  const session = await loginSession({
+    baseURL: apiURL,
+    identifier: credentials.identifier,
+    password: credentials.password,
+    origin,
+  });
+
+  if (session.refreshCookie) {
+    await context.addCookies([
+      {
+        name: 'devlab_refresh',
+        value: session.refreshCookie,
+        domain: apiOrigin.hostname,
+        path: '/auth',
+        httpOnly: true,
+        secure: true,
+        sameSite: 'None',
+      },
+    ]);
+  }
+
   await context.addInitScript(
-    ({ key, userId, trustedOrigin }) => {
-      if (window.location.origin === trustedOrigin) {
-        window.localStorage.setItem(key, userId);
+    ({ token, authenticatedUser, csrfToken }) => {
+      const win = window as unknown as {
+        __DEVLAB_AUTH_BOOTSTRAP__?: {
+          accessToken: string;
+          user: unknown;
+          csrfToken?: string;
+        };
+        __DEVLAB_AUTH_DISABLED__?: boolean;
+      };
+      if (
+        win.__DEVLAB_AUTH_DISABLED__ ||
+        window.sessionStorage.getItem('__devlab_auth_disabled') === '1'
+      ) {
+        return;
       }
+      win.__DEVLAB_AUTH_BOOTSTRAP__ = {
+        accessToken: token,
+        user: authenticatedUser,
+        csrfToken,
+      };
     },
     {
-      key: DEMO_USER_STORAGE_KEY,
-      userId: options.userId,
-      trustedOrigin: origin,
+      token: session.accessToken,
+      authenticatedUser: session.user,
+      csrfToken: session.csrfToken,
     },
   );
 
   const page = await context.newPage();
+  await page.goto('/');
+  await page.waitForURL((url) => !url.pathname.endsWith('/login'));
   return { context, page };
 }

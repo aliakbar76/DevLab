@@ -1,4 +1,5 @@
 import { PrismaClient, TaskStatus } from '@prisma/client';
+import { buildSeedIdentity, hashSeedPassword, requireSeedPassword } from './seed-auth';
 
 const prisma = new PrismaClient();
 
@@ -11,26 +12,41 @@ const USERS = [
     id: 'clseeduser000000000000001',
     name: 'Ava Chen',
     email: 'ava.chen@devlab.local',
+    username: 'ava.chen',
+    mobile: '+447911100001',
+    isAdmin: true,
   },
   {
     id: 'clseeduser000000000000002',
     name: 'Marcus Reed',
     email: 'marcus.reed@devlab.local',
+    username: 'marcus.reed',
+    mobile: '+447911100002',
+    isAdmin: false,
   },
   {
     id: 'clseeduser000000000000003',
     name: 'Sofia Alvarez',
     email: 'sofia.alvarez@devlab.local',
+    username: 'sofia.alvarez',
+    mobile: '+447911100003',
+    isAdmin: false,
   },
   {
     id: 'clseeduser000000000000004',
     name: 'Noah Patel',
     email: 'noah.patel@devlab.local',
+    username: 'noah.patel',
+    mobile: '+447911100004',
+    isAdmin: false,
   },
   {
     id: 'clseeduser000000000000005',
     name: 'Elena Brooks',
     email: 'elena.brooks@devlab.local',
+    username: 'elena.brooks',
+    mobile: '+447911100005',
+    isAdmin: false,
   },
 ] as const;
 
@@ -255,11 +271,22 @@ const TASKS: Array<{
 ];
 
 async function main() {
+  const seedPassword = requireSeedPassword();
+  const passwordHash = await hashSeedPassword(seedPassword);
+
   for (const user of USERS) {
+    const identity = buildSeedIdentity(user);
     await prisma.user.upsert({
       where: { id: user.id },
-      update: { name: user.name, email: user.email },
-      create: user,
+      update: {
+        ...identity,
+        passwordHash,
+      },
+      create: {
+        id: user.id,
+        ...identity,
+        passwordHash,
+      },
     });
   }
 
@@ -293,7 +320,6 @@ async function main() {
     });
   }
 
-  // eslint-disable-next-line no-console
   console.log(
     `Seeded ${USERS.length} users, ${PROJECTS.length} projects, ${MEMBERSHIPS.length} memberships, ${TASKS.length} tasks.`,
   );

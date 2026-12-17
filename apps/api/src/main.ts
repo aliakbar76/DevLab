@@ -1,5 +1,6 @@
 import { config as loadDotenv } from 'dotenv';
 import { resolve } from 'node:path';
+import cookie from '@fastify/cookie';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
@@ -17,26 +18,38 @@ async function bootstrap() {
     new FastifyAdapter({ logger: true }),
   );
 
+  await app.register(cookie);
+
+  const allowedOrigins = new Set(env.corsOrigins);
   app.enableCors({
-    origin: true,
+    origin: (origin, callback) => {
+      // Never throw here — untrusted origins are denied without ACAO.
+      // Cookie-authenticated routes still enforce Origin via CSRF checks (401).
+      if (!origin) {
+        callback(null, true);
+        return;
+      }
+      callback(null, allowedOrigins.has(origin));
+    },
+    credentials: true,
     methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'x-demo-user-id'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token'],
   });
 
   const swaggerConfig = new DocumentBuilder()
     .setTitle('DevLab API')
     .setDescription(
-      'Baseline REST API for the DevLab educational laboratory. Demo identity is a local fixture, not production authentication.',
+      'DevLab REST API with short-lived JWT access tokens and HttpOnly refresh-token sessions. Refresh tokens are never returned in JSON bodies.',
     )
-    .setVersion('0.1.0')
-    .addApiKey(
+    .setVersion('0.3.0')
+    .addBearerAuth(
       {
-        type: 'apiKey',
-        in: 'header',
-        name: 'x-demo-user-id',
-        description: 'Development-only demo user id (not real auth)',
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+        description: 'JWT access token from POST /auth/login or POST /auth/refresh',
       },
-      'demo-user',
+      'bearer',
     )
     .build();
 

@@ -1,5 +1,6 @@
 import { test, expect, SEED_USERS } from '../../fixtures';
 import { projectSchema, taskSchema, DEMO_USER_HEADER } from '@devlab/contracts';
+// DEMO_USER_HEADER is retained only to prove spoofing no longer authenticates.
 
 test.describe('API E2E — projects and tasks', () => {
   test('creates, lists, gets, updates, and deletes a project', async ({ apiAs, namespace }) => {
@@ -90,14 +91,14 @@ test.describe('API E2E — projects and tasks', () => {
     await api.delete(`/projects/${project.id}`);
   });
 
-  test('rejects missing demo identity with 401', async ({ request, env }) => {
+  test('rejects missing access token with 401', async ({ request, env }) => {
     const response = await request.get(`${env.API_URL}/projects`);
     expect(response.status()).toBe(401);
   });
 
-  test('rejects unknown demo identity with 401', async ({ request, env }) => {
+  test('ignores spoofed demo identity header without a bearer token', async ({ request, env }) => {
     const response = await request.get(`${env.API_URL}/projects`, {
-      headers: { [DEMO_USER_HEADER]: 'clseeduser000000000009999' },
+      headers: { [DEMO_USER_HEADER]: SEED_USERS.ava.id },
     });
     expect(response.status()).toBe(401);
   });
@@ -125,8 +126,7 @@ test.describe('API E2E — projects and tasks', () => {
     await api.delete(`/projects/${project.id}`);
   });
 
-  test('production configuration refuses demo identity at boot', async () => {
-    // Subprocess imports the real API env module so we do not weaken the guard in tests.
+  test('production configuration refuses invalid JWT secrets at boot', async () => {
     const { spawnSync } = await import('node:child_process');
     const { fileURLToPath } = await import('node:url');
     const path = await import('node:path');
