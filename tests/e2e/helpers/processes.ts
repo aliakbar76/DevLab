@@ -4,6 +4,7 @@ import type { E2eEnvironment } from '../config/environment';
 import { REPO_ROOT } from '../config/environment';
 import { waitForHttpOk } from './ready';
 import { SEED_PROJECTS } from '../config/constants';
+import { buildE2eRateLimitEnv } from '../config/rate-limit';
 import { loginAccessToken } from '../fixtures/api.fixture';
 
 export type ManagedProcess = {
@@ -59,8 +60,12 @@ export async function startApi(env: E2eEnvironment, mode: 'dev' | 'prod-smoke'):
     ADMIN_ORIGINS: env.ADMIN_ORIGINS,
     CORS_ORIGINS: env.CORS_ORIGINS,
     AUTH_COOKIE_SECURE: env.AUTH_COOKIE_SECURE,
-    AUTH_REFRESH_MAX_ATTEMPTS: String(env.AUTH_REFRESH_MAX_ATTEMPTS),
-    AUTH_REFRESH_WINDOW_SECONDS: String(env.AUTH_REFRESH_WINDOW_SECONDS),
+    ...buildE2eRateLimitEnv({
+      runId: env.runId,
+      redisUrl: env.REDIS_URL,
+      hmacSecret: env.RATE_LIMIT_HMAC_SECRET,
+      defaultLimit: env.E2E_RATE_LIMIT,
+    }),
     DEV_SEED_PASSWORD: env.DEV_SEED_PASSWORD,
     E2E_ENV_MARKER: env.E2E_ENV_MARKER,
   };
@@ -124,8 +129,8 @@ export async function startAdmin(env: E2eEnvironment, mode: 'dev' | 'prod-smoke'
 }
 
 export async function verifyApiReady(env: E2eEnvironment) {
-  await waitForHttpOk(`${env.API_URL}/health`, {
-    label: 'API /health',
+  await waitForHttpOk(`${env.API_URL}/health/ready`, {
+    label: 'API /health/ready',
     validate: (body, status) => status === 200 && body.includes('"status":"ok"'),
   });
 

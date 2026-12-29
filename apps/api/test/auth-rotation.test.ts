@@ -5,7 +5,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { RefreshRotationService } from '../src/auth/refresh-rotation.service';
 import { createAuthTestApp } from '../src/auth/create-test-app';
 import { PasswordHashService } from '../src/auth/password-hash.service';
-import { RateLimitService } from '../src/auth/rate-limit.service';
+import { clearRateLimits } from './support/rate-limit';
 import { applyAuthTestEnv, TEST_ORIGIN } from '../src/auth/test-env';
 
 const USER_ID = 'clauthrotate0000000000001';
@@ -35,7 +35,6 @@ function parseCookie(setCookie: string | string[] | undefined, name: string): st
 describe('Refresh token rotation', () => {
   let app: NestFastifyApplication;
   let prisma: PrismaClient;
-  let rateLimit: RateLimitService;
   let rotation: RefreshRotationService;
 
   beforeAll(async () => {
@@ -43,7 +42,7 @@ describe('Refresh token rotation', () => {
     const { resolve } = await import('node:path');
     loadDotenv({ path: resolve(process.cwd(), '../../.env') });
     loadDotenv({ path: resolve(process.cwd(), '.env') });
-    applyAuthTestEnv({ API_PORT: '4012', AUTH_REFRESH_MAX_ATTEMPTS: '200' });
+    applyAuthTestEnv({ API_PORT: '4012', RATE_LIMIT_AUTH_REFRESH_IP_LIMIT: '200' });
 
     prisma = new PrismaClient({
       datasources: { db: { url: process.env.DATABASE_URL } },
@@ -54,7 +53,6 @@ describe('Refresh token rotation', () => {
     await prisma.user.deleteMany({ where: { id: USER_ID } });
 
     app = await createAuthTestApp();
-    rateLimit = app.get(RateLimitService);
     rotation = app.get(RefreshRotationService);
 
     const passwords = app.get(PasswordHashService);
@@ -75,7 +73,7 @@ describe('Refresh token rotation', () => {
   });
 
   beforeEach(async () => {
-    rateLimit.reset();
+    await clearRateLimits(app);
     rotation.failAfterConsumeForTests = false;
     await prisma.refreshToken.deleteMany();
     await prisma.authSession.deleteMany();

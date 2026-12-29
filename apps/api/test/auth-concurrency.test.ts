@@ -4,7 +4,7 @@ import { CSRF_HEADER, WEB_REFRESH_COOKIE_NAME } from '@devlab/contracts';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { createAuthTestApp } from '../src/auth/create-test-app';
 import { PasswordHashService } from '../src/auth/password-hash.service';
-import { RateLimitService } from '../src/auth/rate-limit.service';
+import { clearRateLimits } from './support/rate-limit';
 import { applyAuthTestEnv, TEST_ORIGIN } from '../src/auth/test-env';
 
 const USER_ID = 'clauthconc000000000000001';
@@ -24,7 +24,6 @@ describe('Refresh concurrency', () => {
   let app: NestFastifyApplication;
   let secondApp: NestFastifyApplication;
   let prisma: PrismaClient;
-  let rateLimit: RateLimitService;
 
   beforeAll(async () => {
     const { config: loadDotenv } = await import('dotenv');
@@ -33,7 +32,7 @@ describe('Refresh concurrency', () => {
     loadDotenv({ path: resolve(process.cwd(), '.env') });
     applyAuthTestEnv({
       API_PORT: '4013',
-      AUTH_REFRESH_MAX_ATTEMPTS: '500',
+      RATE_LIMIT_AUTH_REFRESH_IP_LIMIT: '500',
     });
 
     prisma = new PrismaClient({
@@ -46,7 +45,6 @@ describe('Refresh concurrency', () => {
 
     app = await createAuthTestApp();
     secondApp = await createAuthTestApp();
-    rateLimit = app.get(RateLimitService);
 
     const passwords = app.get(PasswordHashService);
     await prisma.user.create({
@@ -66,8 +64,7 @@ describe('Refresh concurrency', () => {
   });
 
   beforeEach(async () => {
-    rateLimit.reset();
-    secondApp.get(RateLimitService).reset();
+    await clearRateLimits(app);
     await prisma.refreshToken.deleteMany();
     await prisma.authSession.deleteMany();
   });

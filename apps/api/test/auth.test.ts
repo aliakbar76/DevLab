@@ -11,7 +11,7 @@ import { AccessTokenService } from '../src/auth/access-token.service';
 import { AuthSessionService } from '../src/auth/auth-session.service';
 import { createAuthTestApp } from '../src/auth/create-test-app';
 import { PasswordHashService } from '../src/auth/password-hash.service';
-import { RateLimitService } from '../src/auth/rate-limit.service';
+import { clearRateLimits } from './support/rate-limit';
 import { applyAuthTestEnv, TEST_ADMIN_ORIGIN, TEST_ORIGIN } from '../src/auth/test-env';
 import { loadEnvConfig, resetEnvConfigCache } from '../src/config/env';
 
@@ -47,7 +47,6 @@ describe('Auth API', () => {
   let app: NestFastifyApplication;
   let prisma: PrismaClient;
   let passwords: PasswordHashService;
-  let rateLimit: RateLimitService;
   let tokens: AccessTokenService;
   let sessions: AuthSessionService;
 
@@ -73,7 +72,6 @@ describe('Auth API', () => {
     app = await createAuthTestApp();
 
     passwords = app.get(PasswordHashService);
-    rateLimit = app.get(RateLimitService);
     tokens = app.get(AccessTokenService);
     sessions = app.get(AuthSessionService);
 
@@ -95,7 +93,7 @@ describe('Auth API', () => {
   });
 
   beforeEach(async () => {
-    rateLimit.reset();
+    await clearRateLimits(app);
     await prisma.authSession.deleteMany();
   });
 

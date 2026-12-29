@@ -1,4 +1,27 @@
+import { randomUUID } from 'node:crypto';
 import { loadEnvConfig, resetEnvConfigCache } from '../config/env';
+import {
+  RATE_LIMIT_POLICY_IDS,
+  rateLimitEnvNames,
+  type RateLimitPolicyId,
+} from '../config/rate-limit-policies';
+
+export const DEFAULT_TEST_REDIS_URL = 'redis://:devlab_redis_local@127.0.0.1:6380/1';
+
+const TEST_LIMITS: Partial<Record<RateLimitPolicyId, number>> = {
+  'auth.login.identifier': 3,
+  'auth.login.account': 3,
+  'auth.register.identifier': 3,
+};
+
+export function rateLimitOverride(
+  id: RateLimitPolicyId,
+  limit: number,
+  windowSeconds = 60,
+): Record<string, string> {
+  const names = rateLimitEnvNames(id);
+  return { [names.limit]: String(limit), [names.window]: String(windowSeconds) };
+}
 
 /** Shared env defaults for API integration tests. */
 export function applyAuthTestEnv(overrides: Record<string, string> = {}): void {
@@ -14,12 +37,19 @@ export function applyAuthTestEnv(overrides: Record<string, string> = {}): void {
   process.env.JWT_AUDIENCE = 'devlab-clients';
   process.env.JWT_ACCESS_TTL_SECONDS = '900';
   process.env.AUTH_SESSION_TTL_SECONDS = '604800';
-  process.env.AUTH_LOGIN_MAX_ATTEMPTS = '3';
-  process.env.AUTH_LOGIN_WINDOW_SECONDS = '60';
-  process.env.AUTH_REGISTER_MAX_ATTEMPTS = '3';
-  process.env.AUTH_REGISTER_WINDOW_SECONDS = '60';
-  process.env.AUTH_REFRESH_MAX_ATTEMPTS = '30';
-  process.env.AUTH_REFRESH_WINDOW_SECONDS = '60';
+  process.env.REDIS_URL = process.env.TEST_REDIS_URL ?? DEFAULT_TEST_REDIS_URL;
+  process.env.REDIS_CONNECT_TIMEOUT_MS = '2000';
+  process.env.REDIS_COMMAND_TIMEOUT_MS = '1000';
+  process.env.RATE_LIMIT_HMAC_SECRET = 'devlab-test-rate-limit-hmac-32chars!!';
+  process.env.RATE_LIMIT_KEY_PREFIX = `test-${randomUUID().slice(0, 8)}`;
+  process.env.RATE_LIMIT_IPV6_PREFIX_LENGTH = '64';
+  process.env.RATE_LIMIT_GENERAL_FAILURE_MODE = 'closed';
+  process.env.TRUSTED_PROXY_CIDRS = '';
+  for (const id of RATE_LIMIT_POLICY_IDS) {
+    const names = rateLimitEnvNames(id);
+    process.env[names.limit] = String(TEST_LIMITS[id] ?? 1_000);
+    process.env[names.window] = '60';
+  }
   process.env.WEB_ORIGINS = 'http://localhost:3000';
   process.env.ADMIN_ORIGINS = 'http://localhost:3001';
   process.env.CORS_ORIGINS = 'http://localhost:3000,http://localhost:3001';

@@ -19,13 +19,14 @@ import {
 import { Prisma } from '@devlab/database';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { PrismaService } from '../prisma/prisma.service';
+import { RateLimitIdentityResolver } from '../rate-limit/rate-limit-identity.resolver';
+import { RateLimitService } from '../rate-limit/rate-limit.service';
 import { AccessTokenService } from './access-token.service';
 import { headerValue, resolveClientApp } from './auth-origin';
 import { logAuthSecurityEvent } from './auth-security-log';
 import { AuthSessionService } from './auth-session.service';
 import { CsrfService } from './csrf.service';
 import { PasswordHashService } from './password-hash.service';
-import { RateLimitService } from './rate-limit.service';
 import {
   getClearRefreshCookieOptions,
   getRefreshCookieName,
@@ -45,6 +46,7 @@ export class AuthService {
     private readonly passwords: PasswordHashService,
     private readonly tokens: AccessTokenService,
     private readonly rateLimit: RateLimitService,
+    private readonly rateLimitIdentity: RateLimitIdentityResolver,
     private readonly sessions: AuthSessionService,
     private readonly csrf: CsrfService,
     private readonly rotation: RefreshRotationService,
@@ -58,7 +60,15 @@ export class AuthService {
     this.csrf.assertLoginRequestContract(request.headers);
     const clientApp = resolveClientApp(request.headers);
     const classified = classifyLoginIdentifier(input.identifier);
-    this.rateLimit.assertLoginAllowed(classified.normalized);
+    await this.rateLimit.enforce(
+      [
+        {
+          policy: 'auth.login.identifier',
+          identity: this.rateLimitIdentity.loginIdentifier(input.identifier),
+        },
+      ],
+      request.id,
+    );
 
     const user =
       classified.kind === 'email'
@@ -68,6 +78,16 @@ export class AuthService {
         : await this.prisma.user.findUnique({
             where: { usernameNormalized: classified.normalized },
           });
+
+    await this.rateLimit.enforce(
+      [
+        {
+          policy: 'auth.login.account',
+          identity: this.rateLimitIdentity.loginAccount(user?.id, input.identifier),
+        },
+      ],
+      request.id,
+    );
 
     const valid = await this.passwords.verifyOrDummy(user?.passwordHash, input.password);
     if (!user || !valid) {
@@ -116,7 +136,6 @@ export class AuthService {
 
   async refresh(request: CookieRequest, reply: FastifyReply): Promise<LoginResponse> {
     this.csrf.assertTrustedOrigin(request.headers);
-    this.rateLimit.assertRefreshAllowed(clientKey(request));
     const clientApp = resolveClientApp(request.headers);
 
     const refreshToken = request.cookies?.[getRefreshCookieName(clientApp)];
@@ -132,6 +151,7 @@ export class AuthService {
       refreshToken,
       csrfToken: headerValue(request.headers, CSRF_HEADER),
       clientApp,
+      requestId: request.id,
     });
 
     const { accessToken, expiresIn } = await this.tokens.sign({
@@ -231,7 +251,13 @@ export class AuthService {
 
   async register(input: RegisterRequest, request: CookieRequest): Promise<RegisterResponse> {
     this.csrf.assertLoginRequestContract(request.headers);
-    this.rateLimit.assertRegisterAllowed(input.email);
+    await this.rateLimit.enforce(
+      this.rateLimitIdentity.registerIdentifiers(input).map((identity) => ({
+        policy: 'auth.register.identifier' as const,
+        identity,
+      })),
+      request.id,
+    );
 
     const passwordHash = await this.passwords.hash(input.password);
 
@@ -312,12 +338,4 @@ export class AuthService {
   private setNoStore(reply: FastifyReply): void {
     void reply.header('Cache-Control', 'no-store');
   }
-}
-
-function clientKey(request: CookieRequest): string {
-  const forwarded = headerValue(request.headers, 'x-forwarded-for');
-  if (forwarded) {
-    return forwarded.split(',')[0]?.trim() || 'unknown';
-  }
-  return request.ip || 'unknown';
 }

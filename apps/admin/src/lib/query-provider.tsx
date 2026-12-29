@@ -1,11 +1,20 @@
 'use client';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { setAuthFailureHandler } from '@devlab/auth';
+import { RateLimitLabelsProvider, setAuthFailureHandler, shouldRetryQuery } from '@devlab/auth';
 import * as React from 'react';
+import { useLocale } from '@/lib/locale';
 
 export function QueryProvider({ children }: { children: React.ReactNode }) {
-  const [client] = React.useState(() => new QueryClient());
+  const { messages } = useLocale();
+  const [client] = React.useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: { retry: shouldRetryQuery },
+        },
+      }),
+  );
 
   React.useEffect(() => {
     setAuthFailureHandler(() => {
@@ -14,5 +23,9 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
     return () => setAuthFailureHandler(null);
   }, [client]);
 
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  return (
+    <QueryClientProvider client={client}>
+      <RateLimitLabelsProvider labels={messages.rateLimit}>{children}</RateLimitLabelsProvider>
+    </QueryClientProvider>
+  );
 }

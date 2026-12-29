@@ -5,6 +5,7 @@ import dotenv from 'dotenv';
 import { z } from 'zod';
 import { APPROVED_E2E_DB, DEFAULT_PORTS, E2E_ENV_MARKER } from './constants';
 import { assertApprovedE2eDatabaseUrl } from './database-guard';
+import { assertApprovedE2eRedisUrl } from './rate-limit';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const E2E_ROOT = path.resolve(__dirname, '..');
@@ -40,8 +41,9 @@ const envSchema = z.object({
   ADMIN_ORIGINS: z.string().min(1).default('http://localhost:3111'),
   CORS_ORIGINS: z.string().min(1).default('http://localhost:3110,http://localhost:3111'),
   AUTH_COOKIE_SECURE: z.enum(['true', 'false']).default('true'),
-  AUTH_REFRESH_MAX_ATTEMPTS: z.coerce.number().int().positive().default(100),
-  AUTH_REFRESH_WINDOW_SECONDS: z.coerce.number().int().positive().default(60),
+  REDIS_URL: z.string().default('redis://:devlab_redis_e2e@127.0.0.1:6381/0'),
+  RATE_LIMIT_HMAC_SECRET: z.string().min(32).default('devlab-e2e-rate-limit-hmac-change-me-32'),
+  E2E_RATE_LIMIT: z.coerce.number().int().positive().max(100_000).default(10_000),
   DEV_SEED_PASSWORD: z.string().min(8),
   E2E_EVIDENCE_LABEL: z.string().optional(),
   E2E_WORKERS: z.coerce.number().int().positive().optional(),
@@ -78,6 +80,7 @@ export function loadE2eEnvironment(options?: { runId?: string }): E2eEnvironment
   }
 
   const config = parsed.data;
+  assertApprovedE2eRedisUrl(config.REDIS_URL);
 
   assertApprovedE2eDatabaseUrl({
     databaseUrl: config.DATABASE_URL,
@@ -129,8 +132,9 @@ export function applyE2eEnvToProcess(env: E2eEnvironment) {
   process.env.ADMIN_ORIGINS = env.ADMIN_ORIGINS;
   process.env.CORS_ORIGINS = env.CORS_ORIGINS;
   process.env.AUTH_COOKIE_SECURE = env.AUTH_COOKIE_SECURE;
-  process.env.AUTH_REFRESH_MAX_ATTEMPTS = String(env.AUTH_REFRESH_MAX_ATTEMPTS);
-  process.env.AUTH_REFRESH_WINDOW_SECONDS = String(env.AUTH_REFRESH_WINDOW_SECONDS);
+  process.env.REDIS_URL = env.REDIS_URL;
+  process.env.RATE_LIMIT_HMAC_SECRET = env.RATE_LIMIT_HMAC_SECRET;
+  process.env.E2E_RATE_LIMIT = String(env.E2E_RATE_LIMIT);
   process.env.DEV_SEED_PASSWORD = env.DEV_SEED_PASSWORD;
   if (env.E2E_EVIDENCE_LABEL) {
     process.env.E2E_EVIDENCE_LABEL = env.E2E_EVIDENCE_LABEL;

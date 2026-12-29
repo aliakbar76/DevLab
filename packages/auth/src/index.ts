@@ -30,3 +30,6 @@ export {
   type AuthStatus,
 } from './store';
 export { resetBootstrapCoordinator } from './auth-actions';
+export { isRateLimitError, isTransientApiError, parseRetryAfter } from './api-error';
+export { shouldRetryQuery } from './query-policy';
+export { RateLimitLabelsProvider, type RateLimitLabels } from './rate-limit-ui';

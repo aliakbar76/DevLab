@@ -7,6 +7,7 @@ import { useForm } from 'react-hook-form';
 import { registerRequestSchema, type RegisterRequest } from '@devlab/contracts';
 import { Button, Input, Label } from '@devlab/ui';
 import { ApiError } from './api-client';
+import { RateLimitNotice, useRateLimitCooldown } from './rate-limit-ui';
 import { registerAccount } from './auth-actions';
 
 export type RegisterFormLabels = {
@@ -32,6 +33,7 @@ type RegisterFormProps = {
 export function RegisterForm({ labels, onSuccess }: RegisterFormProps) {
   const [showPassword, setShowPassword] = React.useState(false);
   const [formError, setFormError] = React.useState<string | null>(null);
+  const cooldown = useRateLimitCooldown();
   const {
     register,
     handleSubmit,
@@ -49,11 +51,15 @@ export function RegisterForm({ labels, onSuccess }: RegisterFormProps) {
   });
 
   const onSubmit = handleSubmit(async (values) => {
+    if (cooldown.active) return;
     setFormError(null);
     try {
       await registerAccount(values);
       onSuccess();
     } catch (error) {
+      if (cooldown.capture(error)) {
+        return;
+      }
       if (error instanceof ApiError && error.status === 409) {
         setFormError(labels.conflict);
         return;
@@ -148,8 +154,9 @@ export function RegisterForm({ labels, onSuccess }: RegisterFormProps) {
       </div>
 
       {formError ? <p className="text-sm text-destructive">{formError}</p> : null}
+      {cooldown.until !== null ? <RateLimitNotice until={cooldown.until} /> : null}
 
-      <Button type="submit" disabled={isSubmitting}>
+      <Button type="submit" disabled={isSubmitting || cooldown.active}>
         {isSubmitting ? labels.submitting : labels.submit}
       </Button>
     </form>

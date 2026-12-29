@@ -1,7 +1,8 @@
 export type AuthChannelMessage =
   | { type: 'logout' }
   | { type: 'session-invalidated' }
-  | { type: 'authenticated' };
+  | { type: 'authenticated' }
+  | { type: 'refresh-cooldown'; until: number; status: number };
 
 const CHANNEL_NAME = 'devlab-auth';
 

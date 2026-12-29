@@ -21,8 +21,9 @@ describe('API smoke tests', () => {
 
     applyAuthTestEnv({
       API_PORT: '4010',
-      AUTH_LOGIN_MAX_ATTEMPTS: '20',
-      AUTH_REGISTER_MAX_ATTEMPTS: '20',
+      RATE_LIMIT_AUTH_LOGIN_IDENTIFIER_LIMIT: '20',
+      RATE_LIMIT_AUTH_LOGIN_ACCOUNT_LIMIT: '20',
+      RATE_LIMIT_AUTH_REGISTER_IDENTIFIER_LIMIT: '20',
     });
 
     prisma = new PrismaClient({

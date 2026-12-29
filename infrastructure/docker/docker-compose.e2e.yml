@@ -1,4 +1,4 @@
-# Isolated E2E PostgreSQL — never use for local development data.
+# Isolated E2E PostgreSQL and Redis — never use for local development data.
 # Project name isolates containers/volumes from the main docker-compose stack.
 name: devlab-e2e
 
@@ -18,6 +18,31 @@ services:
       - ./init-e2e-db.sql:/docker-entrypoint-initdb.d/01-init-e2e-db.sql:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  redis-e2e:
+    image: redis:7.4-alpine
+    container_name: devlab-redis-e2e
+    restart: 'no'
+    ports:
+      - '127.0.0.1:6381:6379'
+    environment:
+      REDIS_PASSWORD: devlab_redis_e2e
+      REDISCLI_AUTH: devlab_redis_e2e
+    command:
+      - sh
+      - -c
+      - >-
+        exec redis-server
+        --requirepass "$$REDIS_PASSWORD"
+        --save ""
+        --appendonly no
+        --maxmemory 128mb
+        --maxmemory-policy noeviction
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli ping | grep -q PONG']
       interval: 3s
       timeout: 5s
       retries: 20

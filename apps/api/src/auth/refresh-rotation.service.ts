@@ -6,6 +6,8 @@ import {
 } from '@devlab/contracts';
 import { Prisma, type AuthSession, type User } from '@devlab/database';
 import { PrismaService } from '../prisma/prisma.service';
+import { RateLimitIdentityResolver } from '../rate-limit/rate-limit-identity.resolver';
+import { RateLimitService } from '../rate-limit/rate-limit.service';
 import { AuthSessionService } from './auth-session.service';
 import { CsrfService } from './csrf.service';
 import { RefreshTokenService } from './refresh-token.service';
@@ -50,12 +52,15 @@ export class RefreshRotationService {
     private readonly sessions: AuthSessionService,
     private readonly refreshTokens: RefreshTokenService,
     private readonly csrf: CsrfService,
+    private readonly rateLimit: RateLimitService,
+    private readonly rateLimitIdentity: RateLimitIdentityResolver,
   ) {}
 
   async rotate(input: {
     refreshToken: string;
     csrfToken: string | undefined;
     clientApp: AuthClientApp;
+    requestId?: string;
   }): Promise<RotationSuccess> {
     if (!this.refreshTokens.validateFormat(input.refreshToken)) {
       throw unauthorized(AUTH_ERROR_CODES.REFRESH_TOKEN_INVALID);
@@ -63,11 +68,27 @@ export class RefreshRotationService {
 
     const tokenHash = this.refreshTokens.digest(input.refreshToken);
     let lastError: unknown;
+    let sessionCharged = false;
+    const chargeSession = async (sessionId: string) => {
+      if (sessionCharged) {
+        return;
+      }
+      await this.rateLimit.enforce(
+        [
+          {
+            policy: 'auth.refresh.session',
+            identity: this.rateLimitIdentity.session(sessionId),
+          },
+        ],
+        input.requestId,
+      );
+      sessionCharged = true;
+    };
 
     for (let attempt = 1; attempt <= MAX_ROTATION_ATTEMPTS; attempt += 1) {
       try {
         const outcome = await this.prisma.$transaction(
-          (tx) => this.rotateInTransaction(tx, tokenHash, input),
+          (tx) => this.rotateInTransaction(tx, tokenHash, input, chargeSession),
           { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
         );
         return this.finish(outcome, input.clientApp);
@@ -90,6 +111,7 @@ export class RefreshRotationService {
     tx: Prisma.TransactionClient,
     tokenHash: string,
     input: { csrfToken: string | undefined; clientApp: AuthClientApp },
+    chargeSession: (sessionId: string) => Promise<void>,
   ): Promise<RotationOutcome> {
     const locked = await lockTokenAndSession(tx, tokenHash);
     if (!locked || locked.client_app !== input.clientApp) {
@@ -118,6 +140,9 @@ export class RefreshRotationService {
     if (locked.token_revoked_at) {
       return { kind: 'invalid', code: AUTH_ERROR_CODES.SESSION_REVOKED };
     }
+
+    // Throwing here rolls back before any reuse detection or consumption.
+    await chargeSession(locked.session_id);
 
     if (locked.consumed_at) {
       await revokeFamily(tx, locked.session_id, SESSION_REVOCATION_REASONS.TOKEN_REUSE);

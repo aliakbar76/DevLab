@@ -26,6 +26,7 @@
     "e2e:admin": "pnpm --filter @devlab/e2e exec node ./scripts/run-e2e.mjs --project=admin",
     "e2e:api": "pnpm --filter @devlab/e2e exec node ./scripts/run-e2e.mjs --project=api",
     "e2e:authorization": "pnpm --filter @devlab/e2e exec node ./scripts/run-e2e.mjs --project=authorization",
+    "e2e:rate-limit": "pnpm --filter @devlab/e2e exec node ./scripts/run-e2e.mjs --rate-limit-profile --project=rate-limit --workers=1",
     "e2e:cross-browser": "pnpm --filter @devlab/e2e exec node ./scripts/run-e2e.mjs --project=cross-browser-chromium --project=cross-browser-firefox --project=cross-browser-webkit",
     "e2e:headed": "pnpm --filter @devlab/e2e exec node ./scripts/run-e2e.mjs --headed --project=smoke --project=beginner --project=web --project=admin --project=api --project=authorization --project=resilience",
     "e2e:ui": "pnpm --filter @devlab/e2e exec node ./scripts/run-e2e.mjs --ui --project=smoke --project=beginner --project=web --project=admin --project=api --project=authorization --project=resilience",

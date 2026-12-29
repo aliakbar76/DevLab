@@ -18,5 +18,34 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:
+    image: redis:7.4-alpine
+    container_name: devlab-redis
+    restart: unless-stopped
+    # Loopback only: Redis must never be reachable from outside the host.
+    ports:
+      - '127.0.0.1:6380:6379'
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-devlab_redis_local}
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-devlab_redis_local}
+    command:
+      - sh
+      - -c
+      - >-
+        exec redis-server
+        --requirepass "$$REDIS_PASSWORD"
+        --appendonly yes
+        --appendfsync everysec
+        --maxmemory 256mb
+        --maxmemory-policy noeviction
+    volumes:
+      - devlab_redis_data:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli ping | grep -q PONG']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
 volumes:
   devlab_postgres_data:
+  devlab_redis_data:

@@ -81,6 +81,13 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], baseURL: env.WEB_URL },
     },
     {
+      name: 'rate-limit',
+      testMatch: /specs\/rate-limit\/.*\.spec\.ts/,
+      fullyParallel: false,
+      workers: 1,
+      use: { ...devices['Desktop Chrome'], baseURL: env.WEB_URL },
+    },
+    {
       name: 'prod-smoke',
       testMatch: /specs\/smoke\/.*\.spec\.ts/,
       grep: /@prod-smoke/,

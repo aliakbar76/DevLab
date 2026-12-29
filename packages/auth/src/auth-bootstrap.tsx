@@ -4,6 +4,7 @@ import * as React from 'react';
 import type { AuthenticatedUser } from '@devlab/contracts';
 import { bootstrapSession, syncCsrfFromBootstrap } from './auth-actions';
 import { subscribeAuthEvents } from './auth-channel';
+import { BootstrapRecovery, RateLimitBanner } from './rate-limit-ui';
 import { notifyTerminalAuthFailure, useAuthStore } from './store';
 
 type BootstrapPayload = {
@@ -28,6 +29,7 @@ declare global {
  */
 export function AuthBootstrap({ children }: { children: React.ReactNode }) {
   const status = useAuthStore((state) => state.status);
+  const deferral = useAuthStore((state) => state.deferral);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -49,8 +51,8 @@ export function AuthBootstrap({ children }: { children: React.ReactNode }) {
       if (cancelled) {
         return;
       }
-      if (!ok && useAuthStore.getState().status !== 'authenticated') {
-        useAuthStore.getState().clearAuthentication();
+      if (!ok) {
+        settleFailedBootstrap();
       }
     }
 
@@ -61,9 +63,34 @@ export function AuthBootstrap({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  async function retry() {
+    useAuthStore.getState().setStatus('initializing');
+    if (!(await bootstrapSession())) {
+      settleFailedBootstrap();
+    }
+  }
+
   if (status === 'initializing') {
     return null;
   }
 
-  return children;
+  if (status === 'deferred' && deferral) {
+    return (
+      <BootstrapRecovery until={deferral.until} kind={deferral.kind} onRetry={() => void retry()} />
+    );
+  }
+
+  return (
+    <>
+      {children}
+      <RateLimitBanner />
+    </>
+  );
+}
+
+function settleFailedBootstrap(): void {
+  const { status, clearAuthentication } = useAuthStore.getState();
+  if (status !== 'authenticated' && status !== 'deferred') {
+    clearAuthentication();
+  }
 }

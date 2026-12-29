@@ -1,11 +1,12 @@
 import { config as loadDotenv } from 'dotenv';
 import { resolve } from 'node:path';
-import cookie from '@fastify/cookie';
 import { NestFactory } from '@nestjs/core';
-import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { configureApp, createFastifyAdapter } from './bootstrap';
 import { loadEnvConfig } from './config/env';
+import { documentRateLimitResponses } from './rate-limit/rate-limit.openapi';
 
 loadDotenv({ path: resolve(process.cwd(), '.env') });
 loadDotenv({ path: resolve(process.cwd(), '../../.env') });
@@ -15,26 +16,10 @@ async function bootstrap() {
 
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
-    new FastifyAdapter({ logger: true }),
+    createFastifyAdapter(env, { logger: true }),
   );
-
-  await app.register(cookie);
-
-  const allowedOrigins = new Set(env.corsOrigins);
-  app.enableCors({
-    origin: (origin, callback) => {
-      // Never throw here — untrusted origins are denied without ACAO.
-      // Cookie-authenticated routes still enforce Origin via CSRF checks (401).
-      if (!origin) {
-        callback(null, true);
-        return;
-      }
-      callback(null, allowedOrigins.has(origin));
-    },
-    credentials: true,
-    methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token'],
-  });
+  app.enableShutdownHooks();
+  await configureApp(app, env);
 
   const swaggerConfig = new DocumentBuilder()
     .setTitle('DevLab API')
@@ -53,7 +38,7 @@ async function bootstrap() {
     )
     .build();
 
-  const document = SwaggerModule.createDocument(app, swaggerConfig);
+  const document = documentRateLimitResponses(SwaggerModule.createDocument(app, swaggerConfig));
   SwaggerModule.setup('docs', app, document);
 
   await app.listen(env.API_PORT, '0.0.0.0');

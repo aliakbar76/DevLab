@@ -52,6 +52,10 @@ function parseArgs(argv: string[]): CliOptions {
       }
       continue;
     }
+    if (arg === '--rate-limit-profile') {
+      process.env.E2E_RATE_LIMIT_PROFILE = 'strict';
+      continue;
+    }
     if (arg === '--remove-volumes') {
       keepDb = false;
       continue;
@@ -155,9 +159,9 @@ async function main() {
     await assertPortFree('0.0.0.0', env.ADMIN_PORT, 'Admin');
 
     // 2–3. Start Postgres and wait for readiness (compose --wait + ping).
-    console.log('[e2e] 2/11 Starting E2E PostgreSQL');
+    console.log('[e2e] 2/11 Starting E2E PostgreSQL and Redis');
     await startE2ePostgres();
-    console.log('[e2e] 3/11 PostgreSQL ready');
+    console.log('[e2e] 3/11 PostgreSQL and Redis ready');
 
     // 4. Ensure role/db and verify identity.
     console.log('[e2e] 4/11 Verifying database identity');

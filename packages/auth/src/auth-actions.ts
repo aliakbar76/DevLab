@@ -6,9 +6,17 @@ import {
   type LoginRequest,
   type RegisterRequest,
 } from '@devlab/contracts';
-import { apiRequest, ApiError } from './api-client';
+import { apiRequest } from './api-client';
+import { isRateLimitError, isTransientApiError, retryAfterOf } from './api-error';
 import { publishAuthEvent } from './auth-channel';
-import { refreshAccessToken } from './refresh-coordinator';
+import { useRateLimitStore } from './rate-limit-store';
+import {
+  activeCooldownError,
+  getInFlightRefresh,
+  refreshAccessToken,
+  setLogoutPending,
+  startRefreshCooldown,
+} from './refresh-coordinator';
 import { notifyTerminalAuthFailure, useAuthStore } from './store';
 
 let inFlightBootstrap: Promise<boolean> | null = null;
@@ -27,6 +35,7 @@ export async function loginWithPassword(input: LoginRequest) {
     body: input,
     anonymous: true,
     skipRefresh: true,
+    handlesRateLimit: true,
   });
   const parsed = loginResponseSchema.parse(raw);
   clearAuthDisabledFlags();
@@ -45,6 +54,7 @@ export async function registerAccount(input: RegisterRequest) {
     body: input,
     anonymous: true,
     skipRefresh: true,
+    handlesRateLimit: true,
   });
   return registerResponseSchema.parse(raw);
 }
@@ -53,7 +63,41 @@ export async function registerAccount(input: RegisterRequest) {
  * Clears local auth state and best-effort revokes the server session.
  * On network/server failure, blocks automatic re-auth until explicit login.
  */
-export async function logout(): Promise<{ serverRevoked: boolean }> {
+export type LogoutResult = {
+  serverRevoked: boolean;
+  /** True when the server deferred the logout and the session was kept. */
+  deferred?: boolean;
+};
+
+export async function logout(): Promise<LogoutResult> {
+  setLogoutPending(true);
+  const inFlight = getInFlightRefresh();
+  if (inFlight) {
+    await inFlight.catch(() => undefined);
+  }
+
+  let failure: unknown;
+  let serverRevoked = false;
+  try {
+    await apiRequest<void>('/auth/logout', {
+      method: 'POST',
+      skipRefresh: true,
+      handlesRateLimit: true,
+    });
+    serverRevoked = true;
+  } catch (error) {
+    failure = error;
+  } finally {
+    setLogoutPending(false);
+  }
+
+  if (isTransientApiError(failure)) {
+    useRateLimitStore
+      .getState()
+      .show(retryAfterOf(failure), isRateLimitError(failure) ? 'limited' : 'unavailable');
+    return { serverRevoked: false, deferred: true };
+  }
+
   if (typeof window !== 'undefined') {
     delete window.__DEVLAB_AUTH_BOOTSTRAP__;
     window.__DEVLAB_AUTH_DISABLED__ = true;
@@ -63,17 +107,7 @@ export async function logout(): Promise<{ serverRevoked: boolean }> {
   useAuthStore.getState().bumpGeneration();
   publishAuthEvent({ type: 'logout' });
 
-  let serverRevoked = false;
-  try {
-    await apiRequest<void>('/auth/logout', {
-      method: 'POST',
-      skipRefresh: true,
-    });
-    serverRevoked = true;
-  } catch (error) {
-    if (error instanceof ApiError && (error.status === 401 || error.status === 204)) {
-      serverRevoked = error.status !== 401 ? true : false;
-    }
+  if (!serverRevoked) {
     notifyTerminalAuthFailure({ blockAutoRefresh: true });
     return { serverRevoked: false };
   }
@@ -99,10 +133,20 @@ async function runBootstrap(): Promise<boolean> {
   }
 
   try {
+    const cooldown = activeCooldownError();
+    if (cooldown) {
+      throw cooldown;
+    }
     const csrfRaw = await apiRequest<unknown>('/auth/csrf', {
       method: 'GET',
       anonymous: true,
       skipRefresh: true,
+      handlesRateLimit: true,
+    }).catch((error: unknown) => {
+      if (isTransientApiError(error)) {
+        startRefreshCooldown(error);
+      }
+      throw error;
     });
     const csrf = csrfBootstrapResponseSchema.parse(csrfRaw);
     if (!csrf.authenticated || !csrf.csrfToken) {
@@ -112,7 +156,13 @@ async function runBootstrap(): Promise<boolean> {
     useAuthStore.getState().setCsrfToken(csrf.csrfToken);
     await refreshAccessToken();
     return true;
-  } catch {
+  } catch (error) {
+    if (isTransientApiError(error)) {
+      useAuthStore
+        .getState()
+        .deferBootstrap(retryAfterOf(error), isRateLimitError(error) ? 'limited' : 'unavailable');
+      return false;
+    }
     useAuthStore.getState().clearAuthentication();
     return false;
   }
@@ -134,6 +184,7 @@ export async function syncCsrfFromBootstrap(): Promise<void> {
       method: 'GET',
       anonymous: true,
       skipRefresh: true,
+      handlesRateLimit: true,
     });
     const csrf = csrfBootstrapResponseSchema.parse(csrfRaw);
     if (csrf.authenticated && csrf.csrfToken) {
@@ -145,16 +196,19 @@ export async function syncCsrfFromBootstrap(): Promise<void> {
 }
 
 export async function listSessions() {
-  const raw = await apiRequest<unknown>('/auth/sessions');
+  const raw = await apiRequest<unknown>('/auth/sessions', { handlesRateLimit: true });
   return authSessionsResponseSchema.parse(raw);
 }
 
 export async function revokeSession(sessionId: string) {
-  await apiRequest<void>(`/auth/sessions/${sessionId}`, { method: 'DELETE' });
+  await apiRequest<void>(`/auth/sessions/${sessionId}`, {
+    method: 'DELETE',
+    handlesRateLimit: true,
+  });
 }
 
 export async function revokeAllSessions() {
-  await apiRequest<void>('/auth/sessions', { method: 'DELETE' });
+  await apiRequest<void>('/auth/sessions', { method: 'DELETE', handlesRateLimit: true });
 }
 
 export function resetBootstrapCoordinator(): void {

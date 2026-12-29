@@ -52,7 +52,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [mobileOpen]);
 
   async function handleLogout() {
-    await logout();
+    const result = await logout();
+    if (result.deferred) return;
     queryClient.clear();
     router.replace('/login');
   }

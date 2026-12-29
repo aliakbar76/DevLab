@@ -174,6 +174,14 @@ export const en = {
     descriptionTooLong: 'Description is too long',
     invalidEmail: 'Enter a valid email address',
   },
+  rateLimit: {
+    limited: 'Too many requests. Please wait before trying again.',
+    unavailable: 'The service is temporarily unavailable. Please try again shortly.',
+    countdown: 'You can try again in {seconds} seconds.',
+    ready: 'You can try again now.',
+    retry: 'Try again',
+    dismiss: 'Dismiss',
+  },
   errors: {
     generic: 'Something went wrong. Please try again.',
     loadFailed: 'Could not load data.',

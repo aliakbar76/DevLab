@@ -18,6 +18,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { createZodDto } from 'nestjs-zod';
 import { CurrentAuthUser } from '../identity/current-user.decorator';
 import type { CurrentUser } from '../identity/identity.types';
+import { RateLimit } from '../rate-limit/rate-limit.decorators';
 import { AuthService } from './auth.service';
 import { Public } from './public.decorator';
 
@@ -30,6 +31,7 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Public()
+  @RateLimit('auth.login.ip')
   @Post('login')
   @HttpCode(200)
   login(
@@ -41,6 +43,7 @@ export class AuthController {
   }
 
   @Public()
+  @RateLimit('auth.register.ip')
   @Post('register')
   register(
     @Body() body: RegisterRequestDto,
@@ -50,6 +53,7 @@ export class AuthController {
   }
 
   @Public()
+  @RateLimit('auth.refresh.ip')
   @Post('refresh')
   @HttpCode(200)
   refresh(
@@ -60,6 +64,7 @@ export class AuthController {
   }
 
   @Public()
+  @RateLimit('auth.csrf.ip')
   @Get('csrf')
   csrf(
     @Req() request: FastifyRequest,
@@ -69,6 +74,7 @@ export class AuthController {
   }
 
   @ApiBearerAuth('bearer')
+  @RateLimit('auth.logout.user')
   @Post('logout')
   @HttpCode(204)
   async logout(
@@ -92,6 +98,7 @@ export class AuthController {
   }
 
   @ApiBearerAuth('bearer')
+  @RateLimit('auth.session-revocation.user')
   @Delete('sessions/:sessionId')
   @HttpCode(204)
   async revokeSession(
@@ -110,6 +117,7 @@ export class AuthController {
   }
 
   @ApiBearerAuth('bearer')
+  @RateLimit('auth.session-revocation.user')
   @Delete('sessions')
   @HttpCode(204)
   async revokeAllSessions(

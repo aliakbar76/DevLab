@@ -4,6 +4,7 @@ import * as React from 'react';
 import type { AuthSessionView } from '@devlab/contracts';
 import { Button } from '@devlab/ui';
 import { listSessions, revokeAllSessions, revokeSession } from './auth-actions';
+import { RateLimitNotice, useRateLimitCooldown } from './rate-limit-ui';
 import { useAuthStore } from './store';
 
 export type SessionsPanelLabels = {
@@ -29,16 +30,21 @@ export function SessionsPanel({ labels, onCurrentSessionRevoked }: SessionsPanel
   const [sessions, setSessions] = React.useState<AuthSessionView[]>([]);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const cooldown = useRateLimitCooldown();
+  const captureRateLimit = cooldown.capture;
+  const locked = busy || cooldown.active;
 
   const load = React.useCallback(async () => {
     try {
       setError(null);
       const result = await listSessions();
       setSessions(result.sessions);
-    } catch {
-      setError(labels.loadError);
+    } catch (error) {
+      if (!captureRateLimit(error)) {
+        setError(labels.loadError);
+      }
     }
-  }, [labels.loadError]);
+  }, [captureRateLimit, labels.loadError]);
 
   React.useEffect(() => {
     if (status === 'authenticated') {
@@ -47,7 +53,9 @@ export function SessionsPanel({ labels, onCurrentSessionRevoked }: SessionsPanel
   }, [load, status]);
 
   async function handleRevoke(session: AuthSessionView) {
+    if (locked) return;
     setBusy(true);
+    setError(null);
     try {
       await revokeSession(session.id);
       if (session.current) {
@@ -55,20 +63,26 @@ export function SessionsPanel({ labels, onCurrentSessionRevoked }: SessionsPanel
         return;
       }
       await load();
-    } catch {
-      setError(labels.loadError);
+    } catch (error) {
+      if (!captureRateLimit(error)) {
+        setError(labels.loadError);
+      }
     } finally {
       setBusy(false);
     }
   }
 
   async function handleRevokeAll() {
+    if (locked) return;
     setBusy(true);
+    setError(null);
     try {
       await revokeAllSessions();
       onCurrentSessionRevoked?.();
-    } catch {
-      setError(labels.loadError);
+    } catch (error) {
+      if (!captureRateLimit(error)) {
+        setError(labels.loadError);
+      }
       setBusy(false);
     }
   }
@@ -84,12 +98,13 @@ export function SessionsPanel({ labels, onCurrentSessionRevoked }: SessionsPanel
           <h3 className="text-sm font-medium">{labels.title}</h3>
           <p className="text-sm text-muted-foreground">{labels.description}</p>
         </div>
-        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void handleRevokeAll()}>
+        <Button type="button" variant="outline" size="sm" disabled={locked} onClick={() => void handleRevokeAll()}>
           {labels.revokeAll}
         </Button>
       </div>
 
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      {cooldown.until !== null ? <RateLimitNotice until={cooldown.until} /> : null}
 
       {sessions.length === 0 ? (
         <p className="text-sm text-muted-foreground">{labels.empty}</p>
@@ -121,7 +136,7 @@ export function SessionsPanel({ labels, onCurrentSessionRevoked }: SessionsPanel
                 type="button"
                 variant="ghost"
                 size="sm"
-                disabled={busy || session.status !== 'active'}
+                disabled={locked || session.status !== 'active'}
                 onClick={() => void handleRevoke(session)}
               >
                 {labels.revoke}

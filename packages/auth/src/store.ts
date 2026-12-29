@@ -5,7 +5,8 @@ export type AuthStatus =
   | 'initializing'
   | 'authenticated'
   | 'unauthenticated'
-  | 'refreshing';
+  | 'refreshing'
+  | 'deferred';
 
 type AuthState = {
   user: AuthenticatedUser | null;
@@ -16,6 +17,9 @@ type AuthState = {
   authGeneration: number;
   /** When true, automatic refresh must not restore a session (uncertain logout or ambiguous refresh). */
   blockAutoRefresh: boolean;
+  /** Temporary bootstrap failure that can be retried after `until`. */
+  deferral: { until: number; kind: 'limited' | 'unavailable' } | null;
+  deferBootstrap: (seconds: number, kind: 'limited' | 'unavailable') => void;
   setAuthenticated: (input: {
     user: AuthenticatedUser;
     accessToken: string;
@@ -36,6 +40,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   status: 'initializing',
   authGeneration: 0,
   blockAutoRefresh: false,
+  deferral: null,
+  deferBootstrap: (seconds, kind) =>
+    set({
+      status: 'deferred',
+      deferral: { until: Date.now() + seconds * 1000, kind },
+    }),
   setAuthenticated: ({ user, accessToken, csrfToken, generation }) => {
     if (generation !== undefined && generation !== get().authGeneration) {
       return false;
@@ -46,6 +56,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       csrfToken: csrfToken === undefined ? state.csrfToken : csrfToken,
       status: 'authenticated',
       blockAutoRefresh: false,
+      deferral: null,
     }));
     return true;
   },
@@ -59,6 +70,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       csrfToken: null,
       status: 'unauthenticated',
       blockAutoRefresh: options?.blockAutoRefresh ?? false,
+      deferral: null,
     }),
   bumpGeneration: () => {
     const next = get().authGeneration + 1;

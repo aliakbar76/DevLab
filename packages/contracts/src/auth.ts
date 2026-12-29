@@ -6,8 +6,8 @@ export const AUTH_ERROR_CODES = {
   UNAUTHORIZED: 'UNAUTHORIZED',
   FORBIDDEN: 'FORBIDDEN',
   CONFLICT: 'CONFLICT',
-  RATE_LIMITED: 'RATE_LIMITED',
-  AUTH_RATE_LIMITED: 'AUTH_RATE_LIMITED',
+  RATE_LIMIT_EXCEEDED: 'RATE_LIMIT_EXCEEDED',
+  RATE_LIMIT_UNAVAILABLE: 'RATE_LIMIT_UNAVAILABLE',
   VALIDATION_ERROR: 'VALIDATION_ERROR',
   ACCESS_TOKEN_MISSING: 'ACCESS_TOKEN_MISSING',
   ACCESS_TOKEN_EXPIRED: 'ACCESS_TOKEN_EXPIRED',
@@ -252,6 +252,24 @@ export const authErrorSchema = z.object({
 });
 
 export type AuthError = z.infer<typeof authErrorSchema>;
+
+export const rateLimitErrorSchema = z.object({
+  statusCode: z.literal(429),
+  code: z.literal(AUTH_ERROR_CODES.RATE_LIMIT_EXCEEDED),
+  message: z.string(),
+  /** Whole seconds to wait before retrying. */
+  retryAfter: z.number().int().positive(),
+});
+
+export type RateLimitError = z.infer<typeof rateLimitErrorSchema>;
+
+export const rateLimitUnavailableErrorSchema = z.object({
+  statusCode: z.literal(503),
+  code: z.literal(AUTH_ERROR_CODES.RATE_LIMIT_UNAVAILABLE),
+  message: z.string(),
+});
+
+export type RateLimitUnavailableError = z.infer<typeof rateLimitUnavailableErrorSchema>;
 
 /** Error codes that indicate the access token may be refreshed. */
 export const REFRESHABLE_AUTH_ERROR_CODES = new Set<AuthErrorCode>([

@@ -201,5 +201,5 @@ pnpm build
 - If Web Locks are unavailable, only same-tab single-flight runs. Backend reuse detection remains the safety net and may sign the user out under multi-tab races.
 - Session validation is a DB round-trip per protected request.
 - Expired session rows are pruned opportunistically, not by a background worker.
-- In-memory rate limits are per process.
+- Rate limits are shared across API instances through Redis. See [RATE_LIMITING.md](../../architecture/RATE_LIMITING.md).
 - Cross-site API hosting is not the supported cookie topology.

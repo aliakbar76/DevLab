@@ -1,7 +1,16 @@
 import { CSRF_HEADER } from '@devlab/contracts';
 import {
+  ApiError,
+  isRateLimitError,
+  isTransientApiError,
+  retryAfterOf,
+  toApiError,
+} from './api-error';
+import { useRateLimitStore } from './rate-limit-store';
+import {
   getInFlightRefresh,
   isAuthEndpoint,
+  isLogoutPending,
   isRefreshableFailure,
   refreshAccessToken,
 } from './refresh-coordinator';
@@ -12,16 +21,7 @@ import {
   useAuthStore,
 } from './store';
 
-export class ApiError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly body?: unknown,
-  ) {
-    super(message);
-    this.name = 'ApiError';
-  }
-}
+export { ApiError };
 
 type RequestOptions = {
   method?: string;
@@ -33,23 +33,12 @@ type RequestOptions = {
   _retried?: boolean;
   /** Skip automatic refresh for this call. */
   skipRefresh?: boolean;
+  /** The caller renders its own rate limit notice. */
+  handlesRateLimit?: boolean;
 };
 
 function resolveApiUrl(): string {
-  return process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4400';
-}
-
-function readErrorMessage(body: unknown, status: number): string {
-  if (typeof body === 'object' && body !== null && 'message' in body) {
-    const message = (body as { message: unknown }).message;
-    if (typeof message === 'string') {
-      return message;
-    }
-    if (Array.isArray(message)) {
-      return message.map(String).join(', ');
-    }
-  }
-  return `Request failed (${status})`;
+  return process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3500';
 }
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -86,12 +75,18 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       body = undefined;
     }
 
+    const error = toApiError(response, body);
+    if (isRateLimitError(error) && !options.handlesRateLimit) {
+      useRateLimitStore.getState().show(retryAfterOf(error));
+    }
+
     const canRefresh =
       !options.anonymous &&
       !options.skipRefresh &&
       !options._retried &&
       !isAuthEndpoint(path) &&
       !useAuthStore.getState().blockAutoRefresh &&
+      !isLogoutPending() &&
       isRefreshableFailure(response.status, body);
 
     if (canRefresh) {
@@ -105,17 +100,31 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
           accessToken: refreshed.accessToken,
           _retried: true,
         });
-      } catch {
+      } catch (refreshError) {
+        if (isTransientApiError(refreshError)) {
+          useRateLimitStore
+            .getState()
+            .show(
+              retryAfterOf(refreshError),
+              isRateLimitError(refreshError) ? 'limited' : 'unavailable',
+            );
+          throw refreshError;
+        }
         notifyTerminalAuthFailure();
-        throw new ApiError(readErrorMessage(body, response.status), response.status, body);
+        throw error;
       }
     }
 
-    if (response.status === 401 && !options.anonymous && !isAuthEndpoint(path)) {
+    if (
+      response.status === 401 &&
+      !options.anonymous &&
+      !isAuthEndpoint(path) &&
+      !isLogoutPending()
+    ) {
       notifyTerminalAuthFailure();
     }
 
-    throw new ApiError(readErrorMessage(body, response.status), response.status, body);
+    throw error;
   }
 
   if (response.status === 204) {

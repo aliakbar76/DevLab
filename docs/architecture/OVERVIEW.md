@@ -14,12 +14,13 @@ DevLab is a monorepo laboratory for teaching software engineering. The baseline 
       └──────────┬───────┘
                  ▼
           ┌────────────┐
-          │  api:4400  │
+          │  api:3500  │
           └─────┬──────┘
                 ▼
        ┌─────────────────┐
        │ PostgreSQL host:5434 → container:5432 │
        └─────────────────┘
+       Redis 127.0.0.1:6380 (rate limiting state)
 ```
 
 ## Application boundaries
@@ -76,6 +77,10 @@ Every project and task read/write path asserts membership for the authenticated 
 ## API communication
 
 Frontends use `@devlab/auth` `apiRequest` (credentials + single-flight refresh) plus TanStack Query hooks. Contracts are shared Zod schemas from `@devlab/contracts`. The API validates requests with `ZodValidationPipe` / `createZodDto` so frontend and backend share one validation source.
+
+## Rate limiting
+
+The API enforces IP, user, identifier, account, and session quotas with a Redis-backed Sliding Window Log. See [RATE_LIMITING.md](./RATE_LIMITING.md).
 
 ## Extensibility without premature features
 
