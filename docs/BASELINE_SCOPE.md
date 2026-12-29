@@ -20,7 +20,7 @@ This document separates what the DevLab baseline implements from what it intenti
 
 ## 2. Intentionally unimplemented features
 
-- Refresh token rotation / reuse-detection families (sessions exist without rotation)
+- Refresh token rotation / reuse-detection families are implemented in the current authentication episode; see `docs/episodes/refresh-token/README.md`
 - OAuth, SSO, MFA, passkeys
 - Email/mobile verification, OTP, SMS, SMTP
 - Full RBAC / organization tenancy

@@ -32,6 +32,13 @@ export class RefreshTokenService {
     return createHmac('sha256', this.pepper).update(token, 'utf8').digest('hex');
   }
 
+  digestOrNull(token: string): string | null {
+    if (!this.validateFormat(token)) {
+      return null;
+    }
+    return createHmac('sha256', this.pepper).update(token, 'utf8').digest('hex');
+  }
+
   /** Constant-time compare of digests (hex strings). */
   digestsEqual(a: string, b: string): boolean {
     const left = Buffer.from(a, 'utf8');

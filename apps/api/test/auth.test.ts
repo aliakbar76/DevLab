@@ -1,13 +1,18 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PrismaClient } from '@devlab/database';
-import { CSRF_HEADER, DEMO_USER_HEADER, REFRESH_COOKIE_NAME } from '@devlab/contracts';
+import {
+  ADMIN_REFRESH_COOKIE_NAME,
+  CSRF_HEADER,
+  DEMO_USER_HEADER,
+  WEB_REFRESH_COOKIE_NAME,
+} from '@devlab/contracts';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AccessTokenService } from '../src/auth/access-token.service';
 import { AuthSessionService } from '../src/auth/auth-session.service';
 import { createAuthTestApp } from '../src/auth/create-test-app';
 import { PasswordHashService } from '../src/auth/password-hash.service';
 import { RateLimitService } from '../src/auth/rate-limit.service';
-import { applyAuthTestEnv, TEST_ORIGIN } from '../src/auth/test-env';
+import { applyAuthTestEnv, TEST_ADMIN_ORIGIN, TEST_ORIGIN } from '../src/auth/test-env';
 import { loadEnvConfig, resetEnvConfigCache } from '../src/config/env';
 
 const USER_ID = 'clauthuser000000000000001';
@@ -113,17 +118,19 @@ describe('Auth API', () => {
     expect(usernameBody.refreshToken).toBeUndefined();
     expect(usernameBody.user.passwordHash).toBeUndefined();
 
-    const refresh = parseCookie(byUsername.headers['set-cookie'], REFRESH_COOKIE_NAME);
+    const refresh = parseCookie(byUsername.headers['set-cookie'], WEB_REFRESH_COOKIE_NAME);
     expect(refresh).toBeTruthy();
     const setCookie = String(byUsername.headers['set-cookie']);
     expect(setCookie.toLowerCase()).toContain('httponly');
     expect(setCookie.toLowerCase()).toContain('path=/auth');
-    expect(setCookie.toLowerCase()).toContain('samesite=none');
+    expect(setCookie.toLowerCase()).toContain('samesite=lax');
 
     const stored = await prisma.authSession.findMany({ where: { userId: USER_ID } });
     expect(stored).toHaveLength(1);
-    expect(stored[0]?.refreshTokenHash).not.toEqual(refresh);
-    expect(stored[0]?.refreshTokenHash).toHaveLength(64);
+    const tokens = await prisma.refreshToken.findMany({ where: { sessionId: stored[0]!.id } });
+    expect(tokens).toHaveLength(1);
+    expect(tokens[0]?.tokenHash).not.toEqual(refresh);
+    expect(tokens[0]?.tokenHash).toHaveLength(64);
 
     const byEmail = await app.inject({
       method: 'POST',
@@ -196,7 +203,7 @@ describe('Auth API', () => {
       headers: loginHeaders(),
       payload: { identifier: 'auth.tester', password: PASSWORD },
     });
-    const refresh = parseCookie(login.headers['set-cookie'], REFRESH_COOKIE_NAME)!;
+    const refresh = parseCookie(login.headers['set-cookie'], WEB_REFRESH_COOKIE_NAME)!;
     const csrfToken = login.json().csrfToken as string;
 
     const refreshed = await app.inject({
@@ -204,7 +211,7 @@ describe('Auth API', () => {
       url: '/auth/refresh',
       headers: {
         origin: TEST_ORIGIN,
-        cookie: `${REFRESH_COOKIE_NAME}=${refresh}`,
+        cookie: `${WEB_REFRESH_COOKIE_NAME}=${refresh}`,
         [CSRF_HEADER]: csrfToken,
       },
     });
@@ -212,6 +219,9 @@ describe('Auth API', () => {
     expect(refreshed.json().accessToken).toBeTruthy();
     expect(refreshed.json().csrfToken).toBeTruthy();
     expect(refreshed.json().accessToken).not.toEqual(login.json().accessToken);
+    const rotated = parseCookie(refreshed.headers['set-cookie'], WEB_REFRESH_COOKIE_NAME);
+    expect(rotated).toBeTruthy();
+    expect(rotated).not.toEqual(refresh);
 
     const sessionCount = await prisma.authSession.count({ where: { userId: USER_ID } });
     expect(sessionCount).toBe(1);
@@ -224,7 +234,7 @@ describe('Auth API', () => {
       headers: loginHeaders(),
       payload: { identifier: 'auth.tester', password: PASSWORD },
     });
-    const refresh = parseCookie(login.headers['set-cookie'], REFRESH_COOKIE_NAME)!;
+    const refresh = parseCookie(login.headers['set-cookie'], WEB_REFRESH_COOKIE_NAME)!;
     const csrfToken = login.json().csrfToken as string;
 
     const missingCsrf = await app.inject({
@@ -232,7 +242,7 @@ describe('Auth API', () => {
       url: '/auth/refresh',
       headers: {
         origin: TEST_ORIGIN,
-        cookie: `${REFRESH_COOKIE_NAME}=${refresh}`,
+        cookie: `${WEB_REFRESH_COOKIE_NAME}=${refresh}`,
       },
     });
     expect(missingCsrf.statusCode).toBe(401);
@@ -243,8 +253,8 @@ describe('Auth API', () => {
       url: '/auth/refresh',
       headers: {
         origin: TEST_ORIGIN,
-        cookie: `${REFRESH_COOKIE_NAME}=${refresh}`,
-        [CSRF_HEADER]: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+        cookie: `${WEB_REFRESH_COOKIE_NAME}=${refresh}`,
+        [CSRF_HEADER]: '1.AAAAAAAAAAAAAAAAAAAAAA.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
       },
     });
     expect(badCsrf.statusCode).toBe(401);
@@ -254,7 +264,7 @@ describe('Auth API', () => {
       url: '/auth/refresh',
       headers: {
         origin: 'http://evil.example',
-        cookie: `${REFRESH_COOKIE_NAME}=${refresh}`,
+        cookie: `${WEB_REFRESH_COOKIE_NAME}=${refresh}`,
         [CSRF_HEADER]: csrfToken,
       },
     });
@@ -270,7 +280,7 @@ describe('Auth API', () => {
     });
     const accessToken = login.json().accessToken as string;
     const csrfToken = login.json().csrfToken as string;
-    const refresh = parseCookie(login.headers['set-cookie'], REFRESH_COOKIE_NAME)!;
+    const refresh = parseCookie(login.headers['set-cookie'], WEB_REFRESH_COOKIE_NAME)!;
 
     const listed = await app.inject({
       method: 'GET',
@@ -288,7 +298,7 @@ describe('Auth API', () => {
       headers: {
         authorization: `Bearer ${accessToken}`,
         origin: TEST_ORIGIN,
-        cookie: `${REFRESH_COOKIE_NAME}=${refresh}`,
+        cookie: `${WEB_REFRESH_COOKIE_NAME}=${refresh}`,
         [CSRF_HEADER]: csrfToken,
       },
     });
@@ -307,6 +317,7 @@ describe('Auth API', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/auth/register',
+      headers: loginHeaders(),
       payload: {
         name: 'New Person',
         username: 'new.person',
@@ -354,7 +365,7 @@ describe('Auth API', () => {
   });
 
   it('rejects expired access tokens', async () => {
-    const created = await sessions.createSession({ userId: USER_ID });
+    const created = await sessions.createSession({ userId: USER_ID, clientApp: 'WEB' });
     process.env.JWT_ACCESS_TTL_SECONDS = '1';
     resetEnvConfigCache();
     loadEnvConfig(process.env);
@@ -396,5 +407,43 @@ describe('Auth API', () => {
     });
     expect(me.statusCode).toBe(401);
     expect(me.json().code).toBe('ACCESS_TOKEN_INVALID');
+  });
+
+  it('rejects registration without trusted origin / JSON content type', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/auth/register',
+      payload: {
+        name: 'No Origin',
+        username: 'no.origin',
+        email: 'no.origin@devlab.local',
+        mobile: '+447911199099',
+        password: 'RegisterPass1!',
+        confirmPassword: 'RegisterPass1!',
+      },
+    });
+    expect(response.statusCode).toBe(401);
+    expect(response.json().code).toBe('CSRF_VALIDATION_FAILED');
+  });
+
+  it('isolates web and admin refresh cookies', async () => {
+    const webLogin = await app.inject({
+      method: 'POST',
+      url: '/auth/login',
+      headers: loginHeaders(),
+      payload: { identifier: 'auth.tester', password: PASSWORD },
+    });
+    const adminLogin = await app.inject({
+      method: 'POST',
+      url: '/auth/login',
+      headers: loginHeaders({ origin: TEST_ADMIN_ORIGIN }),
+      payload: { identifier: 'auth.tester', password: PASSWORD },
+    });
+    expect(parseCookie(webLogin.headers['set-cookie'], WEB_REFRESH_COOKIE_NAME)).toBeTruthy();
+    expect(parseCookie(adminLogin.headers['set-cookie'], ADMIN_REFRESH_COOKIE_NAME)).toBeTruthy();
+    expect(parseCookie(webLogin.headers['set-cookie'], ADMIN_REFRESH_COOKIE_NAME)).toBeNull();
+
+    const sessions = await prisma.authSession.findMany({ where: { userId: USER_ID, revokedAt: null } });
+    expect(sessions).toHaveLength(2);
   });
 });

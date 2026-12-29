@@ -7,8 +7,11 @@ import {
   type RegisterRequest,
 } from '@devlab/contracts';
 import { apiRequest, ApiError } from './api-client';
+import { publishAuthEvent } from './auth-channel';
 import { refreshAccessToken } from './refresh-coordinator';
-import { useAuthStore } from './store';
+import { notifyTerminalAuthFailure, useAuthStore } from './store';
+
+let inFlightBootstrap: Promise<boolean> | null = null;
 
 function clearAuthDisabledFlags(): void {
   if (typeof window === 'undefined') {
@@ -26,13 +29,13 @@ export async function loginWithPassword(input: LoginRequest) {
     skipRefresh: true,
   });
   const parsed = loginResponseSchema.parse(raw);
-  // Logout sets test-isolation flags that must not block cookie refresh after a new login.
   clearAuthDisabledFlags();
   useAuthStore.getState().setAuthenticated({
     user: parsed.user,
     accessToken: parsed.accessToken,
     csrfToken: parsed.csrfToken,
   });
+  publishAuthEvent({ type: 'authenticated' });
   return parsed;
 }
 
@@ -57,6 +60,9 @@ export async function logout(): Promise<{ serverRevoked: boolean }> {
     window.sessionStorage.setItem('__devlab_auth_disabled', '1');
   }
 
+  useAuthStore.getState().bumpGeneration();
+  publishAuthEvent({ type: 'logout' });
+
   let serverRevoked = false;
   try {
     await apiRequest<void>('/auth/logout', {
@@ -68,7 +74,7 @@ export async function logout(): Promise<{ serverRevoked: boolean }> {
     if (error instanceof ApiError && (error.status === 401 || error.status === 204)) {
       serverRevoked = error.status !== 401 ? true : false;
     }
-    useAuthStore.getState().clearAuthentication({ blockAutoRefresh: true });
+    notifyTerminalAuthFailure({ blockAutoRefresh: true });
     return { serverRevoked: false };
   }
 
@@ -76,14 +82,12 @@ export async function logout(): Promise<{ serverRevoked: boolean }> {
   return { serverRevoked };
 }
 
-export async function bootstrapSession(): Promise<boolean> {
+async function runBootstrap(): Promise<boolean> {
   const authDisabled =
     typeof window !== 'undefined' &&
     (window.__DEVLAB_AUTH_DISABLED__ ||
       window.sessionStorage.getItem('__devlab_auth_disabled') === '1');
 
-  // E2E isolation flag only suppresses in-memory Playwright bootstrap injection.
-  // It must not block HttpOnly cookie refresh after a real login.
   const bootstrap = typeof window !== 'undefined' ? window.__DEVLAB_AUTH_BOOTSTRAP__ : undefined;
   if (!authDisabled && bootstrap?.accessToken && bootstrap.user) {
     useAuthStore.getState().setAuthenticated({
@@ -114,6 +118,32 @@ export async function bootstrapSession(): Promise<boolean> {
   }
 }
 
+export async function bootstrapSession(): Promise<boolean> {
+  if (inFlightBootstrap) {
+    return inFlightBootstrap;
+  }
+  inFlightBootstrap = runBootstrap().finally(() => {
+    inFlightBootstrap = null;
+  });
+  return inFlightBootstrap;
+}
+
+export async function syncCsrfFromBootstrap(): Promise<void> {
+  try {
+    const csrfRaw = await apiRequest<unknown>('/auth/csrf', {
+      method: 'GET',
+      anonymous: true,
+      skipRefresh: true,
+    });
+    const csrf = csrfBootstrapResponseSchema.parse(csrfRaw);
+    if (csrf.authenticated && csrf.csrfToken) {
+      useAuthStore.getState().setCsrfToken(csrf.csrfToken);
+    }
+  } catch {
+    // Another tab refreshed; CSRF sync is best-effort.
+  }
+}
+
 export async function listSessions() {
   const raw = await apiRequest<unknown>('/auth/sessions');
   return authSessionsResponseSchema.parse(raw);
@@ -125,4 +155,8 @@ export async function revokeSession(sessionId: string) {
 
 export async function revokeAllSessions() {
   await apiRequest<void>('/auth/sessions', { method: 'DELETE' });
+}
+
+export function resetBootstrapCoordinator(): void {
+  inFlightBootstrap = null;
 }

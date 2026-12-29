@@ -2,6 +2,7 @@ import { request, type APIRequestContext } from '@playwright/test';
 import { E2E_USER_PASSWORD } from '../factories/user.factory';
 import { getUserCredentials } from '../factories/credentials';
 import { SEED_USERS } from '../config/constants';
+import { parseRefreshCookie, refreshCookieNameForOrigin } from '../helpers/refresh-cookie';
 
 const SEED_CREDENTIALS: Record<string, { identifier: string }> = {
   [SEED_USERS.ava.id]: { identifier: 'ava.chen' },
@@ -61,22 +62,15 @@ export async function loginSession(options: {
       .headersArray()
       .filter((header) => header.name.toLowerCase() === 'set-cookie')
       .map((header) => header.value);
-    let refreshCookie: string | null = null;
-    for (const entry of setCookies) {
-      const match = entry.match(/(?:^|,\s*)devlab_refresh=([^;]+)/);
-      if (match?.[1]) {
-        refreshCookie = match[1];
-        break;
-      }
-      if (entry.startsWith('devlab_refresh=')) {
-        refreshCookie = entry.slice('devlab_refresh='.length).split(';')[0] ?? null;
-        break;
-      }
-    }
+    const cookieName = refreshCookieNameForOrigin(
+      origin,
+      process.env.WEB_URL ?? 'http://localhost:3110',
+      process.env.ADMIN_URL ?? 'http://localhost:3111',
+    );
+    let refreshCookie = parseRefreshCookie(setCookies, cookieName);
     if (!refreshCookie) {
       const cookies = await context.storageState();
-      refreshCookie =
-        cookies.cookies.find((cookie) => cookie.name === 'devlab_refresh')?.value ?? null;
+      refreshCookie = cookies.cookies.find((cookie) => cookie.name === cookieName)?.value ?? null;
     }
     return {
       accessToken: body.accessToken,

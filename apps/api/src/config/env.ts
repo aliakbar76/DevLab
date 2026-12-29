@@ -12,6 +12,7 @@ const envSchema = z
     REFRESH_TOKEN_PEPPER: z
       .string()
       .min(32, 'REFRESH_TOKEN_PEPPER must be at least 32 characters'),
+    CSRF_SECRET: z.string().min(32, 'CSRF_SECRET must be at least 32 characters'),
     AUTH_SESSION_TTL_SECONDS: z.coerce.number().int().positive().default(604_800),
     AUTH_LOGIN_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
     AUTH_LOGIN_WINDOW_SECONDS: z.coerce.number().int().positive().default(60),
@@ -19,14 +20,13 @@ const envSchema = z
     AUTH_REGISTER_WINDOW_SECONDS: z.coerce.number().int().positive().default(60),
     AUTH_REFRESH_MAX_ATTEMPTS: z.coerce.number().int().positive().default(30),
     AUTH_REFRESH_WINDOW_SECONDS: z.coerce.number().int().positive().default(60),
-    /** Comma-separated browser origins allowed for credentialed CORS. */
-    CORS_ORIGINS: z
-      .string()
-      .min(1)
-      .default('http://localhost:3000,http://localhost:3001'),
+    WEB_ORIGINS: z.string().min(1).default('http://localhost:3000'),
+    ADMIN_ORIGINS: z.string().min(1).default('http://localhost:3001'),
+    /** Optional explicit CORS allowlist. Defaults to the union of web and admin origins. */
+    CORS_ORIGINS: z.string().optional(),
     /**
      * Optional override for Secure cookie flag.
-     * When unset: true in production, false in development/test.
+     * When unset: true (Chromium accepts Secure cookies on http://localhost).
      */
     AUTH_COOKIE_SECURE: z
       .enum(['true', 'false'])
@@ -44,12 +44,40 @@ const envSchema = z
         message: 'REFRESH_TOKEN_PEPPER must not equal JWT_SECRET',
       });
     }
+    if (value.CSRF_SECRET === value.JWT_SECRET) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['CSRF_SECRET'],
+        message: 'CSRF_SECRET must not equal JWT_SECRET',
+      });
+    }
+    if (value.CSRF_SECRET === value.REFRESH_TOKEN_PEPPER) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['CSRF_SECRET'],
+        message: 'CSRF_SECRET must not equal REFRESH_TOKEN_PEPPER',
+      });
+    }
   });
 
 export type EnvConfig = z.infer<typeof envSchema> & {
   corsOrigins: string[];
+  webOrigins: string[];
+  adminOrigins: string[];
   cookieSecure: boolean;
 };
+
+function parseOriginList(raw: string, label: string): string[] {
+  const origins = raw
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter((origin) => origin.length > 0);
+
+  if (origins.length === 0 || origins.includes('*')) {
+    throw new Error(`${label} must list explicit origins and must not include *`);
+  }
+  return origins;
+}
 
 let cached: EnvConfig | null = null;
 
@@ -62,21 +90,31 @@ export function loadEnvConfig(env: NodeJS.ProcessEnv = process.env): EnvConfig {
   }
 
   const data = parsed.data;
-  const corsOrigins = data.CORS_ORIGINS.split(',')
-    .map((origin) => origin.trim())
-    .filter((origin) => origin.length > 0);
-
-  if (corsOrigins.length === 0 || corsOrigins.includes('*')) {
-    throw new Error('CORS_ORIGINS must list explicit origins and must not include *');
+  const webOrigins = parseOriginList(data.WEB_ORIGINS, 'WEB_ORIGINS');
+  const adminOrigins = parseOriginList(data.ADMIN_ORIGINS, 'ADMIN_ORIGINS');
+  const overlap = webOrigins.filter((origin) => adminOrigins.includes(origin));
+  if (overlap.length > 0) {
+    throw new Error(`WEB_ORIGINS and ADMIN_ORIGINS must not overlap: ${overlap.join(', ')}`);
   }
 
-  // SameSite=None requires Secure. Chromium accepts Secure cookies on http://localhost.
-  // Only allow Secure=false when explicitly forced (rare non-browser tooling).
+  const derivedCors = [...webOrigins, ...adminOrigins];
+  const corsOrigins = data.CORS_ORIGINS
+    ? parseOriginList(data.CORS_ORIGINS, 'CORS_ORIGINS')
+    : derivedCors;
+
+  for (const origin of derivedCors) {
+    if (!corsOrigins.includes(origin)) {
+      throw new Error(`CORS_ORIGINS must include trusted app origin ${origin}`);
+    }
+  }
+
   const cookieSecure = data.AUTH_COOKIE_SECURE ?? true;
 
   cached = {
     ...data,
     corsOrigins,
+    webOrigins,
+    adminOrigins,
     cookieSecure,
   };
   return cached;

@@ -25,9 +25,9 @@ Missing membership returns **HTTP 404** (`Project not found`) to avoid disclosin
 | Endpoint | Behavior |
 | -------- | -------- |
 | `POST /auth/login` | Public; trusted Origin + JSON; rate limited; sets HttpOnly refresh cookie |
-| `POST /auth/register` | Public; rate limited; creates non-admin user with no memberships |
-| `POST /auth/refresh` | Cookie + CSRF + trusted Origin; returns new access token |
-| `GET /auth/csrf` | Trusted Origin; bootstrap CSRF; `Cache-Control: no-store` |
+| `POST /auth/register` | Public; trusted Origin + JSON; rate limited; creates non-admin user with no memberships |
+| `POST /auth/refresh` | App cookie + generation CSRF + trusted Origin; rotates refresh token |
+| `GET /auth/csrf` | Trusted Origin; read-only CSRF bootstrap; `Cache-Control: no-store` |
 | `POST /auth/logout` | Bearer + CSRF; revokes current session |
 | `GET /auth/sessions` | Bearer; list own sessions only |
 | `DELETE /auth/sessions/:id` | Bearer + CSRF; revoke own session only |

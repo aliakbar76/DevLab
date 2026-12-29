@@ -1,4 +1,7 @@
-import { REFRESH_COOKIE_NAME } from '@devlab/contracts';
+import {
+  refreshCookieNameForClient,
+  type AuthClientApp,
+} from '@devlab/contracts';
 import { getEnvConfig } from '../config/env';
 
 export const REFRESH_COOKIE_PATH = '/auth';
@@ -7,10 +10,14 @@ export type CookieSerializeOptions = {
   path: string;
   httpOnly: boolean;
   secure: boolean;
-  sameSite: 'none';
+  sameSite: 'lax';
   maxAge: number;
   expires?: Date;
 };
+
+export function getRefreshCookieName(clientApp: AuthClientApp): string {
+  return refreshCookieNameForClient(clientApp);
+}
 
 export function getRefreshCookieOptions(expiresAt: Date): CookieSerializeOptions {
   const config = getEnvConfig();
@@ -19,7 +26,7 @@ export function getRefreshCookieOptions(expiresAt: Date): CookieSerializeOptions
     path: REFRESH_COOKIE_PATH,
     httpOnly: true,
     secure: config.cookieSecure,
-    sameSite: 'none',
+    sameSite: 'lax',
     maxAge,
     expires: expiresAt,
   };
@@ -31,10 +38,8 @@ export function getClearRefreshCookieOptions(): CookieSerializeOptions {
     path: REFRESH_COOKIE_PATH,
     httpOnly: true,
     secure: config.cookieSecure,
-    sameSite: 'none',
+    sameSite: 'lax',
     maxAge: 0,
     expires: new Date(0),
   };
 }
-
-export { REFRESH_COOKIE_NAME };

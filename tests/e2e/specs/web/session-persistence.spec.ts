@@ -27,7 +27,8 @@ test.describe('Session persistence @web', () => {
         documentCookie: document.cookie,
       }));
       expect(before.local.join(',')).not.toMatch(/token|refresh|jwt/i);
-      expect(before.documentCookie).not.toContain('devlab_refresh');
+      expect(before.documentCookie).not.toContain('devlab_web_refresh');
+      expect(before.documentCookie).not.toContain('devlab_admin_refresh');
 
       await page.reload();
       await expect(page).not.toHaveURL(/\/login/);

@@ -39,7 +39,7 @@ async function bootstrap() {
   const swaggerConfig = new DocumentBuilder()
     .setTitle('DevLab API')
     .setDescription(
-      'DevLab REST API with short-lived JWT access tokens and HttpOnly refresh-token sessions. Refresh tokens are never returned in JSON bodies.',
+      'DevLab REST API with short-lived JWT access tokens, rotating HttpOnly refresh-token families, and CSRF protection. Refresh tokens are never returned in JSON bodies.',
     )
     .setVersion('0.3.0')
     .addBearerAuth(

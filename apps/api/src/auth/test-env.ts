@@ -9,6 +9,7 @@ export function applyAuthTestEnv(overrides: Record<string, string> = {}): void {
   process.env.JWT_SECRET = process.env.JWT_SECRET ?? 'devlab-test-jwt-secret-32chars-min!!';
   process.env.REFRESH_TOKEN_PEPPER =
     process.env.REFRESH_TOKEN_PEPPER ?? 'devlab-test-refresh-pepper-32chars!!';
+  process.env.CSRF_SECRET = process.env.CSRF_SECRET ?? 'devlab-test-csrf-secret-32chars-min!!';
   process.env.JWT_ISSUER = 'devlab-api';
   process.env.JWT_AUDIENCE = 'devlab-clients';
   process.env.JWT_ACCESS_TTL_SECONDS = '900';
@@ -19,6 +20,8 @@ export function applyAuthTestEnv(overrides: Record<string, string> = {}): void {
   process.env.AUTH_REGISTER_WINDOW_SECONDS = '60';
   process.env.AUTH_REFRESH_MAX_ATTEMPTS = '30';
   process.env.AUTH_REFRESH_WINDOW_SECONDS = '60';
+  process.env.WEB_ORIGINS = 'http://localhost:3000';
+  process.env.ADMIN_ORIGINS = 'http://localhost:3001';
   process.env.CORS_ORIGINS = 'http://localhost:3000,http://localhost:3001';
   process.env.AUTH_COOKIE_SECURE = 'true';
   process.env.ARGON2_MEMORY_KIB = '19456';
@@ -34,3 +37,4 @@ export function applyAuthTestEnv(overrides: Record<string, string> = {}): void {
 }
 
 export const TEST_ORIGIN = 'http://localhost:3000';
+export const TEST_ADMIN_ORIGIN = 'http://localhost:3001';

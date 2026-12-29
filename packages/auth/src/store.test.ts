@@ -39,6 +39,26 @@ describe('useAuthStore', () => {
     useAuthStore.getState().clearAuthentication({ blockAutoRefresh: true });
     expect(useAuthStore.getState().blockAutoRefresh).toBe(true);
   });
+
+  it('discards authenticated state from a stale generation', () => {
+    const generation = useAuthStore.getState().authGeneration;
+    useAuthStore.getState().bumpGeneration();
+    const applied = useAuthStore.getState().setAuthenticated({
+      accessToken: 'late-token',
+      csrfToken: 'late-csrf',
+      generation,
+      user: {
+        id: 'clseeduser000000000000001',
+        name: 'Ava Chen',
+        username: 'ava.chen',
+        email: 'ava.chen@devlab.local',
+        mobile: '+447911100001',
+        isAdmin: true,
+      },
+    });
+    expect(applied).toBe(false);
+    expect(useAuthStore.getState().accessToken).toBeNull();
+  });
 });
 
 describe('resolveSafeNextPath', () => {
@@ -52,9 +72,12 @@ describe('resolveSafeNextPath', () => {
 describe('isRefreshableFailure', () => {
   it('only refreshes for eligible 401 codes', () => {
     expect(isRefreshableFailure(401, { code: 'ACCESS_TOKEN_EXPIRED' })).toBe(true);
-    expect(isRefreshableFailure(401, { code: 'UNAUTHORIZED' })).toBe(true);
+    expect(isRefreshableFailure(401, { code: 'ACCESS_TOKEN_INVALID' })).toBe(true);
+    expect(isRefreshableFailure(401, { code: 'UNAUTHORIZED' })).toBe(false);
+    expect(isRefreshableFailure(401, {})).toBe(false);
     expect(isRefreshableFailure(403, { code: 'FORBIDDEN' })).toBe(false);
     expect(isRefreshableFailure(404, { message: 'Project not found' })).toBe(false);
     expect(isRefreshableFailure(401, { code: 'SESSION_REVOKED' })).toBe(false);
+    expect(isRefreshableFailure(401, { code: 'REFRESH_TOKEN_REUSE_DETECTED' })).toBe(false);
   });
 });

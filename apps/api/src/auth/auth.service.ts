@@ -6,7 +6,9 @@ import {
 import {
   AUTH_ERROR_CODES,
   CSRF_HEADER,
+  SESSION_REVOCATION_REASONS,
   classifyLoginIdentifier,
+  type AuthClientApp,
   type AuthSessionsResponse,
   type CsrfBootstrapResponse,
   type LoginRequest,
@@ -18,15 +20,18 @@ import { Prisma } from '@devlab/database';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { PrismaService } from '../prisma/prisma.service';
 import { AccessTokenService } from './access-token.service';
+import { headerValue, resolveClientApp } from './auth-origin';
+import { logAuthSecurityEvent } from './auth-security-log';
 import { AuthSessionService } from './auth-session.service';
 import { CsrfService } from './csrf.service';
 import { PasswordHashService } from './password-hash.service';
 import { RateLimitService } from './rate-limit.service';
 import {
-  REFRESH_COOKIE_NAME,
   getClearRefreshCookieOptions,
+  getRefreshCookieName,
   getRefreshCookieOptions,
 } from './refresh-cookie';
+import { RefreshRotationService } from './refresh-rotation.service';
 import { toAuthenticatedUser } from './user-mapper';
 
 type CookieRequest = FastifyRequest & {
@@ -42,6 +47,7 @@ export class AuthService {
     private readonly rateLimit: RateLimitService,
     private readonly sessions: AuthSessionService,
     private readonly csrf: CsrfService,
+    private readonly rotation: RefreshRotationService,
   ) {}
 
   async login(
@@ -50,6 +56,7 @@ export class AuthService {
     reply: FastifyReply,
   ): Promise<LoginResponse> {
     this.csrf.assertLoginRequestContract(request.headers);
+    const clientApp = resolveClientApp(request.headers);
     const classified = classifyLoginIdentifier(input.identifier);
     this.rateLimit.assertLoginAllowed(classified.normalized);
 
@@ -71,11 +78,16 @@ export class AuthService {
       });
     }
 
-    const existingRefresh = request.cookies?.[REFRESH_COOKIE_NAME];
-    await this.sessions.revokeByRefreshToken(existingRefresh, 'replaced_on_login');
+    const cookieName = getRefreshCookieName(clientApp);
+    await this.sessions.revokeByRefreshToken(
+      request.cookies?.[cookieName],
+      clientApp,
+      SESSION_REVOCATION_REASONS.REPLACED_ON_LOGIN,
+    );
 
     const { session, refreshToken, csrfToken } = await this.sessions.createSession({
       userId: user.id,
+      clientApp,
       userAgent: headerValue(request.headers, 'user-agent'),
       deviceLabel: null,
     });
@@ -85,8 +97,13 @@ export class AuthService {
       sessionId: session.id,
     });
 
-    this.setRefreshCookie(reply, refreshToken, session.expiresAt);
+    this.setRefreshCookie(reply, clientApp, refreshToken, session.expiresAt);
     this.setNoStore(reply);
+    logAuthSecurityEvent('auth.login.succeeded', {
+      userId: user.id,
+      sessionId: session.id,
+      clientApp,
+    });
 
     return {
       accessToken,
@@ -100,8 +117,9 @@ export class AuthService {
   async refresh(request: CookieRequest, reply: FastifyReply): Promise<LoginResponse> {
     this.csrf.assertTrustedOrigin(request.headers);
     this.rateLimit.assertRefreshAllowed(clientKey(request));
+    const clientApp = resolveClientApp(request.headers);
 
-    const refreshToken = request.cookies?.[REFRESH_COOKIE_NAME];
+    const refreshToken = request.cookies?.[getRefreshCookieName(clientApp)];
     if (!refreshToken) {
       throw new UnauthorizedException({
         statusCode: 401,
@@ -110,27 +128,26 @@ export class AuthService {
       });
     }
 
-    const session = await this.sessions.findActiveByRefreshToken(refreshToken);
-    this.csrf.verify(headerValue(request.headers, CSRF_HEADER), session.csrfTokenHash);
-
-    await this.sessions.touch(session.id);
-    const csrfToken = await this.sessions.rotateCsrf(session.id);
-
-    const { accessToken, expiresIn } = await this.tokens.sign({
-      userId: session.userId,
-      sessionId: session.id,
+    const rotated = await this.rotation.rotate({
+      refreshToken,
+      csrfToken: headerValue(request.headers, CSRF_HEADER),
+      clientApp,
     });
 
-    // Absolute lifetime unchanged — re-set cookie with original expiresAt.
-    this.setRefreshCookie(reply, refreshToken, session.expiresAt);
+    const { accessToken, expiresIn } = await this.tokens.sign({
+      userId: rotated.session.userId,
+      sessionId: rotated.session.id,
+    });
+
+    this.setRefreshCookie(reply, clientApp, rotated.refreshToken, rotated.session.expiresAt);
     this.setNoStore(reply);
 
     return {
       accessToken,
       tokenType: 'Bearer',
       expiresIn,
-      csrfToken,
-      user: toAuthenticatedUser(session.user),
+      csrfToken: rotated.csrfToken,
+      user: toAuthenticatedUser(rotated.user),
     };
   }
 
@@ -140,18 +157,17 @@ export class AuthService {
   ): Promise<CsrfBootstrapResponse> {
     this.csrf.assertTrustedOrigin(request.headers);
     this.setNoStore(reply);
+    const clientApp = resolveClientApp(request.headers);
 
-    const refreshToken = request.cookies?.[REFRESH_COOKIE_NAME];
+    const refreshToken = request.cookies?.[getRefreshCookieName(clientApp)];
     if (!refreshToken) {
       return { csrfToken: null, authenticated: false };
     }
 
     try {
-      const session = await this.sessions.findActiveByRefreshToken(refreshToken);
-      const csrfToken = await this.sessions.rotateCsrf(session.id);
-      return { csrfToken, authenticated: true };
+      const session = await this.sessions.findActiveByRefreshToken(refreshToken, clientApp);
+      return { csrfToken: this.sessions.issueCsrf(session), authenticated: true };
     } catch {
-      this.clearRefreshCookie(reply);
       return { csrfToken: null, authenticated: false };
     }
   }
@@ -163,19 +179,11 @@ export class AuthService {
     reply: FastifyReply,
   ): Promise<void> {
     this.csrf.assertTrustedOrigin(request.headers);
+    const clientApp = resolveClientApp(request.headers);
+    await this.assertCurrentSessionCsrf(sessionId, userId, clientApp, request);
 
-    const refreshToken = request.cookies?.[REFRESH_COOKIE_NAME];
-    if (refreshToken) {
-      try {
-        const session = await this.sessions.findActiveByRefreshToken(refreshToken);
-        this.csrf.verify(headerValue(request.headers, CSRF_HEADER), session.csrfTokenHash);
-      } catch {
-        // Still revoke the access-token session and clear cookie.
-      }
-    }
-
-    await this.sessions.revokeSession(userId, sessionId, 'logout');
-    this.clearRefreshCookie(reply);
+    await this.sessions.revokeSession(userId, sessionId, SESSION_REVOCATION_REASONS.LOGOUT);
+    this.clearRefreshCookie(reply, clientApp);
     this.setNoStore(reply);
   }
 
@@ -192,49 +200,37 @@ export class AuthService {
     reply: FastifyReply,
   ): Promise<void> {
     this.csrf.assertTrustedOrigin(request.headers);
-    const refreshToken = request.cookies?.[REFRESH_COOKIE_NAME];
-    if (refreshToken) {
-      const session = await this.sessions.findActiveByRefreshToken(refreshToken);
-      this.csrf.verify(headerValue(request.headers, CSRF_HEADER), session.csrfTokenHash);
-    } else {
-      throw new UnauthorizedException({
-        statusCode: 401,
-        code: AUTH_ERROR_CODES.CSRF_VALIDATION_FAILED,
-        message: 'Unauthorized',
-      });
-    }
+    const clientApp = resolveClientApp(request.headers);
+    await this.assertCurrentSessionCsrf(currentSessionId, userId, clientApp, request);
 
-    await this.sessions.revokeSession(userId, targetSessionId, 'user_revoke');
+    await this.sessions.revokeSession(
+      userId,
+      targetSessionId,
+      SESSION_REVOCATION_REASONS.USER_REQUEST,
+    );
     if (targetSessionId === currentSessionId) {
-      this.clearRefreshCookie(reply);
+      this.clearRefreshCookie(reply, clientApp);
     }
     this.setNoStore(reply);
   }
 
   async revokeAllSessions(
     userId: string,
+    currentSessionId: string,
     request: CookieRequest,
     reply: FastifyReply,
   ): Promise<void> {
     this.csrf.assertTrustedOrigin(request.headers);
-    const refreshToken = request.cookies?.[REFRESH_COOKIE_NAME];
-    if (refreshToken) {
-      const session = await this.sessions.findActiveByRefreshToken(refreshToken);
-      this.csrf.verify(headerValue(request.headers, CSRF_HEADER), session.csrfTokenHash);
-    } else {
-      throw new UnauthorizedException({
-        statusCode: 401,
-        code: AUTH_ERROR_CODES.CSRF_VALIDATION_FAILED,
-        message: 'Unauthorized',
-      });
-    }
+    const clientApp = resolveClientApp(request.headers);
+    await this.assertCurrentSessionCsrf(currentSessionId, userId, clientApp, request);
 
-    await this.sessions.revokeAllForUser(userId, 'user_revoke_all');
-    this.clearRefreshCookie(reply);
+    await this.sessions.revokeAllForUser(userId, SESSION_REVOCATION_REASONS.ALL_SESSIONS_REVOKED);
+    this.clearRefreshCookie(reply, clientApp);
     this.setNoStore(reply);
   }
 
-  async register(input: RegisterRequest): Promise<RegisterResponse> {
+  async register(input: RegisterRequest, request: CookieRequest): Promise<RegisterResponse> {
+    this.csrf.assertLoginRequestContract(request.headers);
     this.rateLimit.assertRegisterAllowed(input.email);
 
     const passwordHash = await this.passwords.hash(input.password);
@@ -279,29 +275,43 @@ export class AuthService {
     return toAuthenticatedUser(user);
   }
 
-  private setRefreshCookie(reply: FastifyReply, token: string, expiresAt: Date): void {
-    reply.setCookie(REFRESH_COOKIE_NAME, token, getRefreshCookieOptions(expiresAt));
+  private async assertCurrentSessionCsrf(
+    sessionId: string,
+    userId: string,
+    clientApp: AuthClientApp,
+    request: CookieRequest,
+  ): Promise<void> {
+    const session = await this.sessions.assertActiveSession(sessionId, userId);
+    if (session.clientApp !== clientApp) {
+      throw new UnauthorizedException({
+        statusCode: 401,
+        code: AUTH_ERROR_CODES.CSRF_VALIDATION_FAILED,
+        message: 'Unauthorized',
+      });
+    }
+    this.csrf.verify(headerValue(request.headers, CSRF_HEADER), {
+      sessionId: session.id,
+      clientApp: session.clientApp,
+      generation: session.currentGeneration,
+    });
   }
 
-  private clearRefreshCookie(reply: FastifyReply): void {
-    reply.clearCookie(REFRESH_COOKIE_NAME, getClearRefreshCookieOptions());
+  private setRefreshCookie(
+    reply: FastifyReply,
+    clientApp: AuthClientApp,
+    token: string,
+    expiresAt: Date,
+  ): void {
+    reply.setCookie(getRefreshCookieName(clientApp), token, getRefreshCookieOptions(expiresAt));
+  }
+
+  private clearRefreshCookie(reply: FastifyReply, clientApp: AuthClientApp): void {
+    reply.clearCookie(getRefreshCookieName(clientApp), getClearRefreshCookieOptions());
   }
 
   private setNoStore(reply: FastifyReply): void {
     void reply.header('Cache-Control', 'no-store');
   }
-}
-
-function headerValue(
-  headers: Record<string, string | string[] | undefined>,
-  name: string,
-): string | undefined {
-  const lower = name.toLowerCase();
-  const raw = headers[name] ?? headers[lower];
-  if (Array.isArray(raw)) {
-    return raw[0];
-  }
-  return raw;
 }
 
 function clientKey(request: CookieRequest): string {

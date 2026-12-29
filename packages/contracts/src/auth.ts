@@ -15,6 +15,7 @@ export const AUTH_ERROR_CODES = {
   REFRESH_TOKEN_MISSING: 'REFRESH_TOKEN_MISSING',
   REFRESH_TOKEN_INVALID: 'REFRESH_TOKEN_INVALID',
   REFRESH_TOKEN_EXPIRED: 'REFRESH_TOKEN_EXPIRED',
+  REFRESH_TOKEN_REUSE_DETECTED: 'REFRESH_TOKEN_REUSE_DETECTED',
   SESSION_EXPIRED: 'SESSION_EXPIRED',
   SESSION_REVOKED: 'SESSION_REVOKED',
   CSRF_VALIDATION_FAILED: 'CSRF_VALIDATION_FAILED',
@@ -23,8 +24,42 @@ export const AUTH_ERROR_CODES = {
 /** Header name for session-bound CSRF tokens. */
 export const CSRF_HEADER = 'X-CSRF-Token';
 
-/** HttpOnly refresh cookie name (API host). */
-export const REFRESH_COOKIE_NAME = 'devlab_refresh';
+export const AUTH_CLIENT_APPS = {
+  WEB: 'WEB',
+  ADMIN: 'ADMIN',
+} as const;
+
+export type AuthClientApp = (typeof AUTH_CLIENT_APPS)[keyof typeof AUTH_CLIENT_APPS];
+
+/** HttpOnly refresh cookie for the web app (API host). */
+export const WEB_REFRESH_COOKIE_NAME = 'devlab_web_refresh';
+
+/** HttpOnly refresh cookie for the admin app (API host). */
+export const ADMIN_REFRESH_COOKIE_NAME = 'devlab_admin_refresh';
+
+/**
+ * @deprecated Use WEB_REFRESH_COOKIE_NAME or ADMIN_REFRESH_COOKIE_NAME.
+ * Kept so older references fail loudly toward the web cookie during migration.
+ */
+export const REFRESH_COOKIE_NAME = WEB_REFRESH_COOKIE_NAME;
+
+export function refreshCookieNameForClient(clientApp: AuthClientApp): string {
+  return clientApp === AUTH_CLIENT_APPS.ADMIN
+    ? ADMIN_REFRESH_COOKIE_NAME
+    : WEB_REFRESH_COOKIE_NAME;
+}
+
+export const SESSION_REVOCATION_REASONS = {
+  LOGOUT: 'LOGOUT',
+  USER_REQUEST: 'USER_REQUEST',
+  TOKEN_REUSE: 'TOKEN_REUSE',
+  ALL_SESSIONS_REVOKED: 'ALL_SESSIONS_REVOKED',
+  SECURITY_EVENT: 'SECURITY_EVENT',
+  REPLACED_ON_LOGIN: 'REPLACED_ON_LOGIN',
+} as const;
+
+export type SessionRevocationReason =
+  (typeof SESSION_REVOCATION_REASONS)[keyof typeof SESSION_REVOCATION_REASONS];
 
 export type AuthErrorCode = (typeof AUTH_ERROR_CODES)[keyof typeof AUTH_ERROR_CODES];
 
@@ -223,5 +258,4 @@ export const REFRESHABLE_AUTH_ERROR_CODES = new Set<AuthErrorCode>([
   AUTH_ERROR_CODES.ACCESS_TOKEN_MISSING,
   AUTH_ERROR_CODES.ACCESS_TOKEN_EXPIRED,
   AUTH_ERROR_CODES.ACCESS_TOKEN_INVALID,
-  AUTH_ERROR_CODES.UNAUTHORIZED,
 ]);

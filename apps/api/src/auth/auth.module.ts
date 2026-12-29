@@ -9,6 +9,7 @@ import { CsrfService } from './csrf.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { PasswordHashService } from './password-hash.service';
 import { RateLimitService } from './rate-limit.service';
+import { RefreshRotationService } from './refresh-rotation.service';
 import { RefreshTokenService } from './refresh-token.service';
 
 @Global()
@@ -20,6 +21,7 @@ import { RefreshTokenService } from './refresh-token.service';
     AccessTokenService,
     AuthSessionService,
     RefreshTokenService,
+    RefreshRotationService,
     CsrfService,
     RateLimitService,
     JwtAuthGuard,
@@ -39,6 +41,7 @@ import { RefreshTokenService } from './refresh-token.service';
     AccessTokenService,
     AuthSessionService,
     RefreshTokenService,
+    RefreshRotationService,
     CsrfService,
     RateLimitService,
     JwtAuthGuard,

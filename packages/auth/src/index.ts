@@ -26,5 +26,7 @@ export {
   getAccessToken,
   getCsrfToken,
   clearAuthentication,
+  setAuthFailureHandler,
   type AuthStatus,
 } from './store';
+export { resetBootstrapCoordinator } from './auth-actions';

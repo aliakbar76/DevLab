@@ -1,45 +1,50 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { AUTH_ERROR_CODES } from '@devlab/contracts';
+import { AUTH_ERROR_CODES, type AuthClientApp } from '@devlab/contracts';
 import { getEnvConfig } from '../config/env';
+import { headerValue } from './auth-origin';
 
-const CSRF_TOKEN_BYTE_LENGTH = 32;
-const CSRF_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+const CSRF_NONCE_BYTE_LENGTH = 16;
+const CSRF_TOKEN_PATTERN = /^[0-9]+\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$/;
+
+export type CsrfBinding = {
+  sessionId: string;
+  clientApp: AuthClientApp;
+  generation: number;
+};
 
 @Injectable()
 export class CsrfService {
-  private get pepper(): Buffer {
-    return Buffer.from(getEnvConfig().REFRESH_TOKEN_PEPPER, 'utf8');
+  private get secret(): Buffer {
+    return Buffer.from(getEnvConfig().CSRF_SECRET, 'utf8');
   }
 
-  generate(): string {
-    return randomBytes(CSRF_TOKEN_BYTE_LENGTH).toString('base64url');
-  }
-
-  digest(token: string): string {
-    return createHmac('sha256', this.pepper).update(`csrf:${token}`, 'utf8').digest('hex');
+  issue(binding: CsrfBinding): string {
+    const nonce = randomBytes(CSRF_NONCE_BYTE_LENGTH).toString('base64url');
+    const mac = this.mac(binding, nonce);
+    return `${binding.generation}.${nonce}.${mac}`;
   }
 
   validateFormat(token: string): boolean {
     return CSRF_TOKEN_PATTERN.test(token);
   }
 
-  verify(rawToken: string | undefined, expectedHash: string): void {
+  verify(rawToken: string | undefined, binding: CsrfBinding): void {
     if (!rawToken || !this.validateFormat(rawToken)) {
-      throw new UnauthorizedException({
-        statusCode: 401,
-        code: AUTH_ERROR_CODES.CSRF_VALIDATION_FAILED,
-        message: 'Unauthorized',
-      });
+      this.reject();
     }
-    const actual = Buffer.from(this.digest(rawToken), 'utf8');
-    const expected = Buffer.from(expectedHash, 'utf8');
+
+    const [generationRaw, nonce, presentedMac] = rawToken.split('.');
+    const generation = Number(generationRaw);
+    if (!Number.isInteger(generation) || generation !== binding.generation || !nonce || !presentedMac) {
+      this.reject();
+    }
+
+    const expectedMac = this.mac(binding, nonce);
+    const actual = Buffer.from(presentedMac, 'utf8');
+    const expected = Buffer.from(expectedMac, 'utf8');
     if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
-      throw new UnauthorizedException({
-        statusCode: 401,
-        code: AUTH_ERROR_CODES.CSRF_VALIDATION_FAILED,
-        message: 'Unauthorized',
-      });
+      this.reject();
     }
   }
 
@@ -52,11 +57,7 @@ export class CsrfService {
     const origin = headerValue(headers, 'origin');
     if (origin) {
       if (!origins.includes(origin)) {
-        throw new UnauthorizedException({
-          statusCode: 401,
-          code: AUTH_ERROR_CODES.CSRF_VALIDATION_FAILED,
-          message: 'Unauthorized',
-        });
+        this.reject();
       }
       return;
     }
@@ -73,34 +74,32 @@ export class CsrfService {
       }
     }
 
+    this.reject();
+  }
+
+  /** Login/register CSRF: trusted origin + JSON content type (blocks cross-site form posts). */
+  assertLoginRequestContract(headers: Record<string, string | string[] | undefined>): void {
+    this.assertTrustedOrigin(headers);
+    const contentType = headerValue(headers, 'content-type')?.toLowerCase() ?? '';
+    if (!contentType.startsWith('application/json')) {
+      this.reject();
+    }
+  }
+
+  private mac(binding: CsrfBinding, nonce: string): string {
+    return createHmac('sha256', this.secret)
+      .update(
+        `csrf:v1:${binding.sessionId}:${binding.clientApp}:${binding.generation}:${nonce}`,
+        'utf8',
+      )
+      .digest('base64url');
+  }
+
+  private reject(): never {
     throw new UnauthorizedException({
       statusCode: 401,
       code: AUTH_ERROR_CODES.CSRF_VALIDATION_FAILED,
       message: 'Unauthorized',
     });
   }
-
-  /** Login CSRF: trusted origin + JSON content type (blocks cross-site form posts). */
-  assertLoginRequestContract(headers: Record<string, string | string[] | undefined>): void {
-    this.assertTrustedOrigin(headers);
-    const contentType = headerValue(headers, 'content-type')?.toLowerCase() ?? '';
-    if (!contentType.startsWith('application/json')) {
-      throw new UnauthorizedException({
-        statusCode: 401,
-        code: AUTH_ERROR_CODES.CSRF_VALIDATION_FAILED,
-        message: 'Unauthorized',
-      });
-    }
-  }
-}
-
-function headerValue(
-  headers: Record<string, string | string[] | undefined>,
-  name: string,
-): string | undefined {
-  const raw = headers[name] ?? headers[name.toLowerCase()];
-  if (Array.isArray(raw)) {
-    return raw[0];
-  }
-  return raw;
 }

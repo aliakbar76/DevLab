@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AUTH_ERROR_CODES,
   classifyLoginIdentifier,
   loginRequestSchema,
   normalizeEmail,
   normalizeUsername,
+  REFRESHABLE_AUTH_ERROR_CODES,
   registerRequestSchema,
   tryNormalizeMobile,
 } from './auth.js';
@@ -92,5 +94,18 @@ describe('registerRequestSchema', () => {
       username: 'ava@devlab',
     });
     expect(result.success).toBe(false);
+  });
+});
+
+describe('REFRESHABLE_AUTH_ERROR_CODES', () => {
+  it('only treats explicit access-token failures as refreshable', () => {
+    expect(REFRESHABLE_AUTH_ERROR_CODES.has(AUTH_ERROR_CODES.ACCESS_TOKEN_EXPIRED)).toBe(true);
+    expect(REFRESHABLE_AUTH_ERROR_CODES.has(AUTH_ERROR_CODES.ACCESS_TOKEN_INVALID)).toBe(true);
+    expect(REFRESHABLE_AUTH_ERROR_CODES.has(AUTH_ERROR_CODES.ACCESS_TOKEN_MISSING)).toBe(true);
+    expect(REFRESHABLE_AUTH_ERROR_CODES.has(AUTH_ERROR_CODES.UNAUTHORIZED)).toBe(false);
+    expect(REFRESHABLE_AUTH_ERROR_CODES.has(AUTH_ERROR_CODES.SESSION_REVOKED)).toBe(false);
+    expect(REFRESHABLE_AUTH_ERROR_CODES.has(AUTH_ERROR_CODES.REFRESH_TOKEN_REUSE_DETECTED)).toBe(
+      false,
+    );
   });
 });

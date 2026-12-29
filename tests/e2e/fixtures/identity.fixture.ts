@@ -3,6 +3,7 @@ import { LOCALE_COOKIE, SEED_USERS } from '../config/constants';
 import { E2E_USER_PASSWORD } from '../factories/user.factory';
 import { getUserCredentials } from '../factories/credentials';
 import { loginSession } from './api.fixture';
+import { refreshCookieNameForOrigin } from '../helpers/refresh-cookie';
 
 const SEED_CREDENTIALS: Record<string, { identifier: string }> = {
   [SEED_USERS.ava.id]: { identifier: 'ava.chen' },
@@ -70,13 +71,17 @@ export async function createIdentityContext(
   if (session.refreshCookie) {
     await context.addCookies([
       {
-        name: 'devlab_refresh',
+        name: refreshCookieNameForOrigin(
+          origin,
+          process.env.WEB_URL ?? 'http://localhost:3110',
+          process.env.ADMIN_URL ?? 'http://localhost:3111',
+        ),
         value: session.refreshCookie,
         domain: apiOrigin.hostname,
         path: '/auth',
         httpOnly: true,
         secure: true,
-        sameSite: 'None',
+        sameSite: 'Lax',
       },
     ]);
   }

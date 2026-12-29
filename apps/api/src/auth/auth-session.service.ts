@@ -1,10 +1,20 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { AUTH_ERROR_CODES, type AuthSessionStatus, type AuthSessionView } from '@devlab/contracts';
+import {
+  AUTH_ERROR_CODES,
+  SESSION_REVOCATION_REASONS,
+  type AuthClientApp,
+  type AuthSessionStatus,
+  type AuthSessionView,
+  type SessionRevocationReason,
+} from '@devlab/contracts';
 import type { AuthSession, User } from '@devlab/database';
 import { getEnvConfig } from '../config/env';
 import { PrismaService } from '../prisma/prisma.service';
 import { CsrfService } from './csrf.service';
 import { RefreshTokenService } from './refresh-token.service';
+import { logAuthSecurityEvent } from './auth-security-log';
+
+const REVOKED_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type CreatedSession = {
   session: AuthSession;
@@ -22,132 +32,163 @@ export class AuthSessionService {
 
   async createSession(input: {
     userId: string;
+    clientApp: AuthClientApp;
     userAgent?: string | null;
     deviceLabel?: string | null;
   }): Promise<CreatedSession> {
     await this.pruneExpiredSessions();
 
     const refreshToken = this.refreshTokens.generate();
-    const csrfToken = this.csrf.generate();
     const now = new Date();
     const expiresAt = new Date(now.getTime() + getEnvConfig().AUTH_SESSION_TTL_SECONDS * 1000);
 
-    const session = await this.prisma.authSession.create({
-      data: {
-        userId: input.userId,
-        refreshTokenHash: this.refreshTokens.digest(refreshToken),
-        csrfTokenHash: this.csrf.digest(csrfToken),
-        createdAt: now,
-        expiresAt,
-        lastUsedAt: now,
-        userAgent: truncate(input.userAgent, 512),
-        deviceLabel: truncate(input.deviceLabel, 120),
-      },
+    const session = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.authSession.create({
+        data: {
+          userId: input.userId,
+          clientApp: input.clientApp,
+          currentGeneration: 1,
+          createdAt: now,
+          expiresAt,
+          lastUsedAt: now,
+          userAgent: truncate(input.userAgent, 512),
+          deviceLabel: truncate(input.deviceLabel, 120),
+        },
+      });
+
+      await tx.refreshToken.create({
+        data: {
+          sessionId: created.id,
+          tokenHash: this.refreshTokens.digest(refreshToken),
+          generation: 1,
+          createdAt: now,
+          expiresAt,
+        },
+      });
+
+      return created;
+    });
+
+    const csrfToken = this.csrf.issue({
+      sessionId: session.id,
+      clientApp: session.clientApp,
+      generation: session.currentGeneration,
     });
 
     return { session, refreshToken, csrfToken };
   }
 
   /**
-   * When a browser already holds a refresh cookie, revoke that session before
-   * creating a new one (session fixation / account-switch safety).
+   * When a browser already holds this app's refresh cookie, revoke that session
+   * before creating a new one (session fixation / account-switch safety).
    */
   async revokeByRefreshToken(
     refreshToken: string | undefined,
-    reason: string,
+    clientApp: AuthClientApp,
+    reason: SessionRevocationReason,
   ): Promise<void> {
-    if (!refreshToken || !this.refreshTokens.validateFormat(refreshToken)) {
+    const hash = refreshToken ? this.refreshTokens.digestOrNull(refreshToken) : null;
+    if (!hash) {
       return;
     }
-    const hash = this.refreshTokens.digest(refreshToken);
-    await this.prisma.authSession.updateMany({
-      where: { refreshTokenHash: hash, revokedAt: null },
-      data: { revokedAt: new Date(), revocationReason: reason },
+    const token = await this.prisma.refreshToken.findUnique({
+      where: { tokenHash: hash },
+      include: { session: true },
     });
+    if (!token || token.session.clientApp !== clientApp) {
+      return;
+    }
+    await this.revokeSessionFamily(token.sessionId, reason);
   }
 
-  async findActiveByRefreshToken(refreshToken: string): Promise<AuthSession & { user: User }> {
+  async findActiveByRefreshToken(
+    refreshToken: string,
+    clientApp: AuthClientApp,
+  ): Promise<AuthSession & { user: User }> {
     if (!this.refreshTokens.validateFormat(refreshToken)) {
-      throw new UnauthorizedException({
-        statusCode: 401,
-        code: AUTH_ERROR_CODES.REFRESH_TOKEN_INVALID,
-        message: 'Unauthorized',
-      });
+      throw unauthorized(AUTH_ERROR_CODES.REFRESH_TOKEN_INVALID);
     }
 
     const hash = this.refreshTokens.digest(refreshToken);
-    const session = await this.prisma.authSession.findUnique({
-      where: { refreshTokenHash: hash },
-      include: { user: true },
+    const token = await this.prisma.refreshToken.findUnique({
+      where: { tokenHash: hash },
+      include: { session: { include: { user: true } } },
     });
 
-    if (!session) {
-      throw new UnauthorizedException({
-        statusCode: 401,
-        code: AUTH_ERROR_CODES.REFRESH_TOKEN_INVALID,
-        message: 'Unauthorized',
-      });
+    if (!token || token.session.clientApp !== clientApp) {
+      throw unauthorized(AUTH_ERROR_CODES.REFRESH_TOKEN_INVALID);
     }
 
-    this.assertSessionUsable(session);
-
-    if (!session.user.passwordHash) {
-      throw new UnauthorizedException({
-        statusCode: 401,
-        code: AUTH_ERROR_CODES.UNAUTHORIZED,
-        message: 'Unauthorized',
-      });
+    if (token.consumedAt || token.revokedAt) {
+      throw unauthorized(AUTH_ERROR_CODES.REFRESH_TOKEN_INVALID);
     }
 
-    return session;
+    this.assertSessionUsable(token.session);
+    this.assertTokenNotExpired(token.expiresAt);
+
+    if (!token.session.user.passwordHash) {
+      throw unauthorized(AUTH_ERROR_CODES.UNAUTHORIZED);
+    }
+
+    return { ...token.session, user: token.session.user };
   }
 
   async assertActiveSession(sessionId: string, userId: string): Promise<AuthSession> {
     const session = await this.prisma.authSession.findUnique({ where: { id: sessionId } });
     if (!session || session.userId !== userId) {
-      throw new UnauthorizedException({
-        statusCode: 401,
-        code: AUTH_ERROR_CODES.ACCESS_TOKEN_INVALID,
-        message: 'Unauthorized',
-      });
+      throw unauthorized(AUTH_ERROR_CODES.ACCESS_TOKEN_INVALID);
     }
     this.assertSessionUsable(session);
     return session;
   }
 
-  async touch(sessionId: string): Promise<void> {
-    await this.prisma.authSession.update({
-      where: { id: sessionId },
-      data: { lastUsedAt: new Date() },
+  issueCsrf(session: AuthSession): string {
+    return this.csrf.issue({
+      sessionId: session.id,
+      clientApp: session.clientApp,
+      generation: session.currentGeneration,
     });
-  }
-
-  async rotateCsrf(sessionId: string): Promise<string> {
-    const csrfToken = this.csrf.generate();
-    await this.prisma.authSession.update({
-      where: { id: sessionId },
-      data: { csrfTokenHash: this.csrf.digest(csrfToken) },
-    });
-    return csrfToken;
   }
 
   async revokeSession(
     userId: string,
     sessionId: string,
-    reason: string,
+    reason: SessionRevocationReason,
   ): Promise<void> {
-    await this.prisma.authSession.updateMany({
-      where: { id: sessionId, userId, revokedAt: null },
-      data: { revokedAt: new Date(), revocationReason: reason },
-    });
+    const session = await this.prisma.authSession.findUnique({ where: { id: sessionId } });
+    if (!session || session.userId !== userId) {
+      return;
+    }
+    await this.revokeSessionFamily(sessionId, reason);
   }
 
-  async revokeAllForUser(userId: string, reason: string): Promise<number> {
-    const result = await this.prisma.authSession.updateMany({
+  async revokeAllForUser(userId: string, reason: SessionRevocationReason): Promise<number> {
+    const sessions = await this.prisma.authSession.findMany({
       where: { userId, revokedAt: null },
-      data: { revokedAt: new Date(), revocationReason: reason },
+      select: { id: true },
     });
-    return result.count;
+    for (const session of sessions) {
+      await this.revokeSessionFamily(session.id, reason);
+    }
+    return sessions.length;
+  }
+
+  async revokeSessionFamily(
+    sessionId: string,
+    reason: SessionRevocationReason,
+  ): Promise<void> {
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      await tx.authSession.updateMany({
+        where: { id: sessionId, revokedAt: null },
+        data: { revokedAt: now, revocationReason: reason },
+      });
+      await tx.refreshToken.updateMany({
+        where: { sessionId, revokedAt: null },
+        data: { revokedAt: now, revocationReason: reason },
+      });
+    });
+    logAuthSecurityEvent('auth.session.revoked', { sessionId, reason });
   }
 
   async listForUser(userId: string, currentSessionId: string): Promise<AuthSessionView[]> {
@@ -172,30 +213,25 @@ export class AuthSessionService {
 
   assertSessionUsable(session: AuthSession): void {
     if (session.revokedAt) {
-      throw new UnauthorizedException({
-        statusCode: 401,
-        code: AUTH_ERROR_CODES.SESSION_REVOKED,
-        message: 'Unauthorized',
-      });
+      throw unauthorized(AUTH_ERROR_CODES.SESSION_REVOKED);
     }
     if (session.expiresAt.getTime() <= Date.now()) {
-      throw new UnauthorizedException({
-        statusCode: 401,
-        code: AUTH_ERROR_CODES.SESSION_EXPIRED,
-        message: 'Unauthorized',
-      });
+      throw unauthorized(AUTH_ERROR_CODES.SESSION_EXPIRED);
     }
   }
 
-  /** Opportunistic cleanup — no background worker required. */
+  assertTokenNotExpired(expiresAt: Date): void {
+    if (expiresAt.getTime() <= Date.now()) {
+      throw unauthorized(AUTH_ERROR_CODES.REFRESH_TOKEN_EXPIRED);
+    }
+  }
+
+  /** Opportunistic cleanup. Consumed tokens of active families are preserved. */
   async pruneExpiredSessions(): Promise<number> {
-    const revokedBefore = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const revokedBefore = new Date(Date.now() - REVOKED_RETENTION_MS);
     const result = await this.prisma.authSession.deleteMany({
       where: {
-        OR: [
-          { expiresAt: { lt: new Date() } },
-          { revokedAt: { lt: revokedBefore } },
-        ],
+        OR: [{ expiresAt: { lt: new Date() } }, { revokedAt: { lt: revokedBefore } }],
       },
     });
     return result.count;
@@ -218,3 +254,13 @@ function truncate(value: string | null | undefined, max: number): string | null 
   }
   return value.length > max ? value.slice(0, max) : value;
 }
+
+function unauthorized(code: string): UnauthorizedException {
+  return new UnauthorizedException({
+    statusCode: 401,
+    code,
+    message: 'Unauthorized',
+  });
+}
+
+export { SESSION_REVOCATION_REASONS };

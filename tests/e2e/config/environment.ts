@@ -34,7 +34,10 @@ const envSchema = z.object({
   JWT_AUDIENCE: z.string().min(1).default('devlab-clients'),
   JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
   REFRESH_TOKEN_PEPPER: z.string().min(32),
+  CSRF_SECRET: z.string().min(32),
   AUTH_SESSION_TTL_SECONDS: z.coerce.number().int().positive().default(604_800),
+  WEB_ORIGINS: z.string().min(1).default('http://localhost:3110'),
+  ADMIN_ORIGINS: z.string().min(1).default('http://localhost:3111'),
   CORS_ORIGINS: z.string().min(1).default('http://localhost:3110,http://localhost:3111'),
   AUTH_COOKIE_SECURE: z.enum(['true', 'false']).default('true'),
   AUTH_REFRESH_MAX_ATTEMPTS: z.coerce.number().int().positive().default(100),
@@ -120,7 +123,10 @@ export function applyE2eEnvToProcess(env: E2eEnvironment) {
   process.env.JWT_AUDIENCE = env.JWT_AUDIENCE;
   process.env.JWT_ACCESS_TTL_SECONDS = String(env.JWT_ACCESS_TTL_SECONDS);
   process.env.REFRESH_TOKEN_PEPPER = env.REFRESH_TOKEN_PEPPER;
+  process.env.CSRF_SECRET = env.CSRF_SECRET;
   process.env.AUTH_SESSION_TTL_SECONDS = String(env.AUTH_SESSION_TTL_SECONDS);
+  process.env.WEB_ORIGINS = env.WEB_ORIGINS;
+  process.env.ADMIN_ORIGINS = env.ADMIN_ORIGINS;
   process.env.CORS_ORIGINS = env.CORS_ORIGINS;
   process.env.AUTH_COOKIE_SECURE = env.AUTH_COOKIE_SECURE;
   process.env.AUTH_REFRESH_MAX_ATTEMPTS = String(env.AUTH_REFRESH_MAX_ATTEMPTS);

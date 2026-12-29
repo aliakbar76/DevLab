@@ -2,8 +2,9 @@
 
 import * as React from 'react';
 import type { AuthenticatedUser } from '@devlab/contracts';
-import { bootstrapSession } from './auth-actions';
-import { useAuthStore } from './store';
+import { bootstrapSession, syncCsrfFromBootstrap } from './auth-actions';
+import { subscribeAuthEvents } from './auth-channel';
+import { notifyTerminalAuthFailure, useAuthStore } from './store';
 
 type BootstrapPayload = {
   accessToken: string;
@@ -31,6 +32,17 @@ export function AuthBootstrap({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     let cancelled = false;
 
+    const unsubscribe = subscribeAuthEvents((message) => {
+      if (message.type === 'logout' || message.type === 'session-invalidated') {
+        useAuthStore.getState().bumpGeneration();
+        notifyTerminalAuthFailure();
+        return;
+      }
+      if (message.type === 'authenticated' && useAuthStore.getState().status === 'authenticated') {
+        void syncCsrfFromBootstrap();
+      }
+    });
+
     async function run() {
       useAuthStore.getState().setStatus('initializing');
       const ok = await bootstrapSession();
@@ -45,6 +57,7 @@ export function AuthBootstrap({ children }: { children: React.ReactNode }) {
     void run();
     return () => {
       cancelled = true;
+      unsubscribe();
     };
   }, []);
 

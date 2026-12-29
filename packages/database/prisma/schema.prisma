@@ -13,6 +13,11 @@ enum TaskStatus {
   DONE
 }
 
+enum AuthClientApp {
+  WEB
+  ADMIN
+}
+
 model User {
   id                 String   @id @default(cuid())
   name               String
@@ -33,21 +38,44 @@ model User {
 }
 
 model AuthSession {
-  id               String    @id @default(cuid())
-  userId           String
-  refreshTokenHash String    @unique
-  csrfTokenHash    String
-  createdAt        DateTime  @default(now())
-  expiresAt        DateTime
-  lastUsedAt       DateTime  @default(now())
-  revokedAt        DateTime?
-  revocationReason String?
-  userAgent        String?
-  deviceLabel      String?
+  id                 String        @id @default(cuid())
+  userId             String
+  clientApp          AuthClientApp
+  currentGeneration  Int           @default(1)
+  createdAt          DateTime      @default(now())
+  expiresAt          DateTime
+  lastUsedAt         DateTime      @default(now())
+  revokedAt          DateTime?
+  revocationReason   String?
+  userAgent          String?
+  deviceLabel        String?
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokens RefreshToken[]
 
   @@index([userId, revokedAt])
+  @@index([expiresAt])
+  @@index([clientApp])
+}
+
+model RefreshToken {
+  id               String    @id @default(cuid())
+  sessionId        String
+  tokenHash        String    @unique
+  generation       Int
+  parentTokenId    String?   @unique
+  createdAt        DateTime  @default(now())
+  expiresAt        DateTime
+  consumedAt       DateTime?
+  revokedAt        DateTime?
+  revocationReason String?
+
+  session   AuthSession   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  parent    RefreshToken? @relation("RefreshTokenLineage", fields: [parentTokenId], references: [id], onDelete: Restrict)
+  successor RefreshToken? @relation("RefreshTokenLineage")
+
+  @@unique([sessionId, generation])
+  @@index([sessionId, consumedAt])
   @@index([expiresAt])
 }
 

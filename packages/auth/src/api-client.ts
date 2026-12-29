@@ -5,7 +5,12 @@ import {
   isRefreshableFailure,
   refreshAccessToken,
 } from './refresh-coordinator';
-import { clearAuthentication, getAccessToken, getCsrfToken, useAuthStore } from './store';
+import {
+  getAccessToken,
+  getCsrfToken,
+  notifyTerminalAuthFailure,
+  useAuthStore,
+} from './store';
 
 export class ApiError extends Error {
   constructor(
@@ -101,13 +106,13 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
           _retried: true,
         });
       } catch {
-        clearAuthentication();
+        notifyTerminalAuthFailure();
         throw new ApiError(readErrorMessage(body, response.status), response.status, body);
       }
     }
 
     if (response.status === 401 && !options.anonymous && !isAuthEndpoint(path)) {
-      clearAuthentication();
+      notifyTerminalAuthFailure();
     }
 
     throw new ApiError(readErrorMessage(body, response.status), response.status, body);

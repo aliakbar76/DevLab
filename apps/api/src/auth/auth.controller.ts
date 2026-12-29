@@ -42,8 +42,11 @@ export class AuthController {
 
   @Public()
   @Post('register')
-  register(@Body() body: RegisterRequestDto) {
-    return this.authService.register(body);
+  register(
+    @Body() body: RegisterRequestDto,
+    @Req() request: FastifyRequest,
+  ) {
+    return this.authService.register(body, request);
   }
 
   @Public()
@@ -114,6 +117,6 @@ export class AuthController {
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
-    await this.authService.revokeAllSessions(user.id, request, reply);
+    await this.authService.revokeAllSessions(user.id, user.sessionId, request, reply);
   }
 }

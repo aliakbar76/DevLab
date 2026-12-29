@@ -35,17 +35,19 @@ describe('RefreshTokenService', () => {
 
 describe('CsrfService', () => {
   const csrf = new CsrfService();
+  const binding = { sessionId: 'session-1', clientApp: 'WEB' as const, generation: 2 };
 
   beforeEach(() => {
     applyAuthTestEnv();
   });
 
-  it('verifies session-bound CSRF tokens', () => {
-    const token = csrf.generate();
-    const hash = csrf.digest(token);
-    expect(() => csrf.verify(token, hash)).not.toThrow();
-    expect(() => csrf.verify('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', hash)).toThrow();
-    expect(() => csrf.verify(undefined, hash)).toThrow();
+  it('issues generation-bound CSRF proofs and rejects mismatches', () => {
+    const token = csrf.issue(binding);
+    expect(() => csrf.verify(token, binding)).not.toThrow();
+    expect(() => csrf.verify(token, { ...binding, generation: 3 })).toThrow();
+    expect(() => csrf.verify(token, { ...binding, sessionId: 'other' })).toThrow();
+    expect(() => csrf.verify('1.AAAAAAAAAAAAAAAAAAAAAA.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', binding)).toThrow();
+    expect(() => csrf.verify(undefined, binding)).toThrow();
   });
 
   it('requires trusted origins', () => {
@@ -62,17 +64,18 @@ describe('refresh cookie options', () => {
     applyAuthTestEnv({ AUTH_COOKIE_SECURE: 'true' });
   });
 
-  it('uses HttpOnly Path=/auth SameSite=None Secure', () => {
+  it('uses HttpOnly Path=/auth SameSite=Lax Secure', () => {
     const expiresAt = new Date(Date.now() + 60_000);
     const options = getRefreshCookieOptions(expiresAt);
     expect(options.httpOnly).toBe(true);
     expect(options.path).toBe('/auth');
-    expect(options.sameSite).toBe('none');
+    expect(options.sameSite).toBe('lax');
     expect(options.secure).toBe(true);
     expect(options.maxAge).toBeGreaterThan(0);
 
     const cleared = getClearRefreshCookieOptions();
     expect(cleared.maxAge).toBe(0);
     expect(cleared.path).toBe('/auth');
+    expect(cleared.sameSite).toBe('lax');
   });
 });

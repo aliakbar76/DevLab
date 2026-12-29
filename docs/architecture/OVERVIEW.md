@@ -65,7 +65,7 @@ Authorization: Bearer <jwt>
     → Controllers/services (+ AdminGuard when required)
 ```
 
-Refresh credentials use HttpOnly cookie `devlab_refresh` (Path=/auth) plus session-bound `X-CSRF-Token`. See `docs/episodes/refresh-token/README.md`.
+Refresh credentials use app-scoped HttpOnly cookies (`devlab_web_refresh` / `devlab_admin_refresh`, Path=/auth) plus generation-bound `X-CSRF-Token`. Refresh tokens rotate on every successful refresh. See `docs/episodes/refresh-token/README.md`.
 
 Public routes (`/health`, `/auth/login`, `/auth/register`, `/auth/refresh`, `/auth/csrf`) opt out with `@Public()`.
 
