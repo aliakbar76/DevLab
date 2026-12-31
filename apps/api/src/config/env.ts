@@ -98,6 +98,7 @@ const envSchema = z
     ARGON2_MEMORY_KIB: z.coerce.number().int().min(19_456).default(19_456),
     ARGON2_TIME_COST: z.coerce.number().int().min(2).default(2),
     ARGON2_PARALLELISM: z.coerce.number().int().min(1).default(1),
+    PROFILE_STORAGE_DIR: z.string().min(1).default('.data/profile-uploads'),
   })
   .superRefine((value, ctx) => {
     if (value.REFRESH_TOKEN_PEPPER === value.JWT_SECRET) {

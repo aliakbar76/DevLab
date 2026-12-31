@@ -18,6 +18,14 @@ enum AuthClientApp {
   ADMIN
 }
 
+enum EmploymentType {
+  employed
+  selfEmployed
+  freelancer
+  unemployed
+  student
+}
+
 model User {
   id                 String   @id @default(cuid())
   name               String
@@ -35,6 +43,39 @@ model User {
   memberships   ProjectMembership[]
   assignedTasks Task[]              @relation("TaskAssignee")
   sessions      AuthSession[]
+  profile       UserProfile?
+}
+
+model UserProfile {
+  id                         String         @id @default(cuid())
+  userId                     String         @unique
+  mobile                     String
+  mobileNormalized           String         @unique
+  nationalId                 String         @unique
+  birthDate                  DateTime       @db.Date
+  workExperience             Int
+  address                    String?
+  website                    String?
+  employmentType             EmploymentType
+  companyName                String?
+  skills                     String[]
+  biography                  String?
+  profileImageStorageKey     String?
+  profileImageMimeType       String?
+  profileImageByteSize       Int?
+  profileImageWidth          Int?
+  profileImageHeight         Int?
+  profileImageOriginalName   String?
+  resumeStorageKey           String?
+  resumeMimeType             String?
+  resumeByteSize             Int?
+  resumeOriginalName         String?
+  termsAcceptedAt            DateTime
+  termsVersion               String
+  createdAt                  DateTime       @default(now())
+  updatedAt                  DateTime       @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model AuthSession {

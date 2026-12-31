@@ -57,6 +57,8 @@ export function applyAuthTestEnv(overrides: Record<string, string> = {}): void {
   process.env.ARGON2_MEMORY_KIB = '19456';
   process.env.ARGON2_TIME_COST = '2';
   process.env.ARGON2_PARALLELISM = '1';
+  process.env.PROFILE_STORAGE_DIR =
+    process.env.PROFILE_STORAGE_DIR ?? `.data/profile-uploads-test-${randomUUID().slice(0, 8)}`;
 
   for (const [key, value] of Object.entries(overrides)) {
     process.env[key] = value;

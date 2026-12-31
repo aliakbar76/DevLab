@@ -54,6 +54,8 @@ export const RATE_LIMIT_POLICIES = {
   'auth.logout.user': policy('user', 'authenticated', 15, 120),
   'auth.session-revocation.user': policy('user', 'authenticated', 10, 120),
   'admin.mutation.user': policy('user', 'authenticated', 60, 600),
+  'profile.write.user': policy('user', 'authenticated', 30, 300),
+  'profile.availability.user': policy('user', 'authenticated', 30, 300),
 } as const satisfies Record<string, RateLimitPolicyDefinition>;
 
 export type RateLimitPolicyId = keyof typeof RATE_LIMIT_POLICIES;

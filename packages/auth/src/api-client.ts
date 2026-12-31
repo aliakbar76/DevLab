@@ -35,6 +35,10 @@ type RequestOptions = {
   skipRefresh?: boolean;
   /** The caller renders its own rate limit notice. */
   handlesRateLimit?: boolean;
+  /** Defaults to JSON. Use blob for authenticated file downloads. */
+  parseAs?: 'json' | 'blob';
+  /** Abort the in-flight request, including after a token refresh retry. */
+  signal?: AbortSignal;
 };
 
 function resolveApiUrl(): string {
@@ -44,7 +48,8 @@ function resolveApiUrl(): string {
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = {};
   const hasBody = options.body !== undefined;
-  if (hasBody) {
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+  if (hasBody && !isFormData) {
     headers['Content-Type'] = 'application/json';
   }
 
@@ -63,8 +68,9 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   const response = await fetch(`${resolveApiUrl()}${path}`, {
     method: options.method ?? 'GET',
     headers,
-    body: hasBody ? JSON.stringify(options.body) : undefined,
+    body: hasBody ? (isFormData ? (options.body as FormData) : JSON.stringify(options.body)) : undefined,
     credentials: 'include',
+    signal: options.signal,
   });
 
   if (!response.ok) {
@@ -129,6 +135,10 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
   if (response.status === 204) {
     return undefined as T;
+  }
+
+  if (options.parseAs === 'blob') {
+    return (await response.blob()) as T;
   }
 
   return (await response.json()) as T;

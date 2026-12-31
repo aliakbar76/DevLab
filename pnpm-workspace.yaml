@@ -11,3 +11,4 @@ allowBuilds:
   "@nestjs/core": true
   "@swc/core": true
   "@scarf/scarf": false
+  sharp: true

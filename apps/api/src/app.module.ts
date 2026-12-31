@@ -10,6 +10,7 @@ import { HealthModule } from './health/health.module';
 import { IdentityModule } from './identity/identity.module';
 import { MembershipModule } from './membership/membership.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { ProfileModule } from './profile/profile.module';
 import { ProjectsModule } from './projects/projects.module';
 import { RateLimitGuard } from './rate-limit/rate-limit.guard';
 import { RateLimitModule } from './rate-limit/rate-limit.module';
@@ -26,6 +27,7 @@ import { UsersModule } from './users/users.module';
     IdentityModule,
     MembershipModule,
     UsersModule,
+    ProfileModule,
     ProjectsModule,
     TasksModule,
     DashboardModule,

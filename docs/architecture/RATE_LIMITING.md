@@ -73,6 +73,8 @@ Keys contain the policy ID and never the URL, so route parameters and query stri
 | `auth.logout.user`             | user       | authenticated |  15 / 60s |
 | `auth.session-revocation.user` | user       | authenticated |  10 / 60s |
 | `admin.mutation.user`          | user       | authenticated |  60 / 60s |
+| `profile.write.user`           | user       | authenticated |  30 / 60s |
+| `profile.availability.user`    | user       | authenticated |  30 / 60s |
 
 `admin.mutation.user` applies automatically to any non-safe method on an `@AdminOnly` route. The current admin routes are read-only, so no production route triggers it yet.
 

@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
-import { FolderKanban, LayoutDashboard, LogOut, Menu, Settings, X } from 'lucide-react';
+import { FolderKanban, LayoutDashboard, LogOut, Menu, Settings, UserRound, X } from 'lucide-react';
 import { logout } from '@devlab/auth';
 import {
   AppShellLayout,
@@ -26,6 +26,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     () => [
       { href: '/', label: t('navigation.overview'), icon: LayoutDashboard },
       { href: '/projects', label: t('navigation.projects'), icon: FolderKanban },
+      { href: '/profile', label: t('navigation.profile'), icon: UserRound },
       { href: '/settings', label: t('navigation.settings'), icon: Settings },
     ],
     [t],

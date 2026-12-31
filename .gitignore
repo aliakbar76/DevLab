@@ -33,6 +33,10 @@ pnpm-debug.log*
 packages/database/prisma/*.db
 packages/database/prisma/*.db-journal
 
+# Private profile uploads
+.data/
+apps/api/.data/
+
 # Test
 .tmp
 tests/e2e/test-results/

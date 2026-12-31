@@ -1,6 +1,7 @@
-export { PrismaClient, Prisma, TaskStatus, AuthClientApp } from '@prisma/client';
+export { PrismaClient, Prisma, TaskStatus, AuthClientApp, EmploymentType } from '@prisma/client';
 export type {
   User,
+  UserProfile,
   Project,
   ProjectMembership,
   Task,

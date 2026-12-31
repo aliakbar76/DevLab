@@ -7,3 +7,6 @@ export * from './identity.js';
 export * from './auth.js';
 export * from './dashboard.js';
 export * from './demo-users.js';
+export * from './profile-policy.js';
+export * from './profile-normalize.js';
+export * from './profile.js';

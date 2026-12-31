@@ -19,4 +19,8 @@ export const queryKeys = {
     all: ['dashboard'] as const,
     byUser: (demoUserId: string) => ['dashboard', demoUserId] as const,
   },
+  profile: {
+    all: ['profile'] as const,
+    current: (userId: string) => ['profile', userId] as const,
+  },
 };
