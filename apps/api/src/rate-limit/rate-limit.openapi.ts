@@ -1,10 +1,12 @@
 import type { OpenAPIObject } from '@nestjs/swagger';
-import { AUTH_ERROR_CODES, REQUEST_ID_HEADER } from '@devlab/contracts';
+import { AUTH_ERROR_CODES } from '@devlab/contracts';
+import { ensureApiErrorSchemas } from '../openapi/api-error.openapi';
 import { RATE_LIMIT_EXEMPT_ROUTES } from './rate-limit-route.resolver';
 
 const METHODS = ['get', 'put', 'post', 'delete', 'patch', 'head', 'options'] as const;
 
 export function documentRateLimitResponses(document: OpenAPIObject): OpenAPIObject {
+  ensureApiErrorSchemas(document);
   document.components ??= {};
   document.components.schemas = {
     ...document.components.schemas,
@@ -31,53 +33,11 @@ export function documentRateLimitResponses(document: OpenAPIObject): OpenAPIObje
     },
   };
 
-  document.components.schemas.ApiErrorEnvelope = {
-    type: 'object',
-    required: ['statusCode', 'code', 'message', 'requestId'],
-    properties: {
-      statusCode: { type: 'integer' },
-      code: { type: 'string' },
-      message: { type: 'string' },
-      requestId: { type: 'string' },
-      retryAfter: { type: 'integer', minimum: 1, description: 'Seconds to wait' },
-      fieldErrors: {
-        type: 'array',
-        items: {
-          type: 'object',
-          required: ['path', 'code', 'message'],
-          properties: {
-            path: { type: 'string' },
-            code: { type: 'string' },
-            message: { type: 'string' },
-            params: {
-              type: 'object',
-              additionalProperties: false,
-              properties: {
-                min: { oneOf: [{ type: 'string' }, { type: 'number' }] },
-                max: { oneOf: [{ type: 'string' }, { type: 'number' }] },
-                path: { type: 'string' },
-              },
-            },
-          },
-        },
-      },
-    },
-  };
-
   for (const [path, item] of Object.entries(document.paths)) {
     if (RATE_LIMIT_EXEMPT_ROUTES.has(path)) continue;
     for (const method of METHODS) {
       const operation = item[method];
       if (!operation) continue;
-      operation.responses['4XX'] ??= {
-        description: 'Client or authorization error',
-        headers: {
-          [REQUEST_ID_HEADER]: { schema: { type: 'string' } },
-        },
-        content: {
-          'application/json': { schema: { $ref: '#/components/schemas/ApiErrorEnvelope' } },
-        },
-      };
       operation.responses['429'] = {
         description: 'Rate limit exceeded',
         headers: {

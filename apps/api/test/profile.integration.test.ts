@@ -360,7 +360,8 @@ trailer
       headers: { ...authA, ...oversized.headers },
       payload: oversized.payload,
     });
-    expect(tooBig.statusCode).toBe(400);
+    expect(tooBig.statusCode).toBe(413);
+    expect(tooBig.json().code).toBe('PAYLOAD_TOO_LARGE');
 
     const replacement = await sharp({
       create: { width: 16, height: 16, channels: 3, background: { r: 9, g: 8, b: 7 } },

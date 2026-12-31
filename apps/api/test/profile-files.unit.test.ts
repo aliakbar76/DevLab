@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import sharp from 'sharp';
+import { PROFILE_IMAGE_MAX_BYTES } from '@devlab/contracts';
 import { inspectAndReencodeProfileImage } from '../src/profile/profile-image';
 import { inspectResumePdf } from '../src/profile/profile-pdf';
 
@@ -53,6 +54,13 @@ describe('profile image inspection', () => {
     await expect(
       inspectAndReencodeProfileImage(huge, 'image/jpeg', 'photo.jpg'),
     ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      inspectAndReencodeProfileImage(
+        Buffer.alloc(PROFILE_IMAGE_MAX_BYTES + 1),
+        'image/jpeg',
+        'photo.jpg',
+      ),
+    ).rejects.toMatchObject({ status: 413 });
   });
 });
 

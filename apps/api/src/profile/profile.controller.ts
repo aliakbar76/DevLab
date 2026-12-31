@@ -12,6 +12,16 @@ import { profileAvailabilityQuerySchema } from '@devlab/contracts';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { CurrentAuthUser } from '../identity/current-user.decorator';
 import type { CurrentUser } from '../identity/identity.types';
+import {
+  ApiAuthenticatedErrors,
+  ApiBadRequestError,
+  ApiConflictError,
+  ApiCreatedJson,
+  ApiJsonWriteErrors,
+  ApiMemberReadErrors,
+  ApiNotFoundError,
+  ApiOkJson,
+} from '../openapi/api-responses';
 import { RateLimit } from '../rate-limit/rate-limit.decorators';
 import { validationException, zodFieldErrors } from './profile-errors';
 import { coerceJsonPayload, parseProfileHttpRequest } from './profile-request';
@@ -24,12 +34,17 @@ export class ProfileController {
   constructor(private readonly profiles: ProfileService) {}
 
   @Get()
+  @ApiOkJson('Current user profile, or profile: null when incomplete')
+  @ApiAuthenticatedErrors()
   getCurrent(@CurrentAuthUser() user: CurrentUser) {
     return this.profiles.getCurrent(user.id);
   }
 
   @Get('availability')
   @RateLimit('profile.availability.user')
+  @ApiOkJson('Advisory uniqueness check after local format validation')
+  @ApiAuthenticatedErrors()
+  @ApiBadRequestError()
   availability(@CurrentAuthUser() user: CurrentUser, @Query() query: Record<string, unknown>) {
     const parsed = profileAvailabilityQuerySchema.safeParse(query);
     if (!parsed.success) {
@@ -39,6 +54,8 @@ export class ProfileController {
   }
 
   @Get('files/image')
+  @ApiOkJson('Owned profile image bytes')
+  @ApiMemberReadErrors()
   async image(
     @CurrentAuthUser() user: CurrentUser,
     @Res({ passthrough: false }) reply: FastifyReply,
@@ -47,6 +64,8 @@ export class ProfileController {
   }
 
   @Get('files/resume')
+  @ApiOkJson('Owned resume file bytes')
+  @ApiMemberReadErrors()
   async resume(
     @CurrentAuthUser() user: CurrentUser,
     @Res({ passthrough: false }) reply: FastifyReply,
@@ -57,6 +76,9 @@ export class ProfileController {
   @Post()
   @RateLimit('profile.write.user')
   @ApiConsumes('application/json', 'multipart/form-data')
+  @ApiCreatedJson('Profile completed for the current user')
+  @ApiJsonWriteErrors()
+  @ApiConflictError()
   async complete(@CurrentAuthUser() user: CurrentUser, @Req() request: FastifyRequest) {
     const parsed = await parseProfileHttpRequest(request);
     return this.profiles.complete(user.id, {
@@ -68,6 +90,10 @@ export class ProfileController {
   @Patch()
   @RateLimit('profile.write.user')
   @ApiConsumes('application/json', 'multipart/form-data')
+  @ApiOkJson('Updated profile')
+  @ApiJsonWriteErrors()
+  @ApiNotFoundError()
+  @ApiConflictError()
   async update(@CurrentAuthUser() user: CurrentUser, @Req() request: FastifyRequest) {
     const parsed = await parseProfileHttpRequest(request);
     return this.profiles.update(user.id, {

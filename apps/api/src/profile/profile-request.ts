@@ -7,7 +7,13 @@ import {
   PROFILE_RESUME_MAX_BYTES,
 } from '@devlab/contracts';
 import type { FastifyRequest } from 'fastify';
-import { fieldValidationException, uploadRejectedException, validationException } from './profile-errors';
+import { isTransportLimitError } from '../errors/domain-errors';
+import {
+  fieldValidationException,
+  unsupportedProfileMediaTypeException,
+  uploadTooLargeException,
+  validationException,
+} from './profile-errors';
 
 export const PROFILE_TEXT_FIELDS = [
   'fullName',
@@ -81,7 +87,7 @@ async function readLimited(stream: NodeJS.ReadableStream, maxBytes: number, path
     const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     total += buffer.length;
     if (total > maxBytes) {
-      throw uploadRejectedException(
+      throw uploadTooLargeException(
         path,
         path === 'resume' ? PROFILE_MESSAGES.resumeInvalid : PROFILE_MESSAGES.imageInvalid,
       );
@@ -103,9 +109,7 @@ export async function parseProfileHttpRequest(request: FastifyRequest): Promise<
     }
     return { payload: { ...(body as Record<string, unknown>) }, files: {} };
   }
-  throw validationException([
-    { path: '', code: 'VALIDATION_ERROR', message: 'Unsupported content type' },
-  ]);
+  throw unsupportedProfileMediaTypeException();
 }
 
 async function parseMultipart(request: FastifyRequest): Promise<ParsedProfileRequest> {
@@ -161,7 +165,7 @@ async function parseMultipart(request: FastifyRequest): Promise<ParsedProfileReq
           part.fieldname === 'resume' ? PROFILE_RESUME_MAX_BYTES : PROFILE_IMAGE_MAX_BYTES;
         const bytes = await readLimited(part.file, maxBytes, part.fieldname);
         if (part.file.truncated) {
-          throw uploadRejectedException(
+          throw uploadTooLargeException(
             part.fieldname,
             part.fieldname === 'resume' ? PROFILE_MESSAGES.resumeInvalid : PROFILE_MESSAGES.imageInvalid,
           );
@@ -203,6 +207,9 @@ async function parseMultipart(request: FastifyRequest): Promise<ParsedProfileReq
     }
   } catch (error) {
     if (error instanceof Error && 'getStatus' in error) {
+      throw error;
+    }
+    if (isTransportLimitError(error)) {
       throw error;
     }
     throw validationException([

@@ -2,11 +2,11 @@ import { config as loadDotenv } from 'dotenv';
 import { resolve } from 'node:path';
 import { NestFactory } from '@nestjs/core';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { configureApp, createFastifyAdapter } from './bootstrap';
 import { loadEnvConfig } from './config/env';
-import { documentRateLimitResponses } from './rate-limit/rate-limit.openapi';
+import { buildOpenApiDocument } from './openapi/swagger';
 
 loadDotenv({ path: resolve(process.cwd(), '.env') });
 loadDotenv({ path: resolve(process.cwd(), '../../.env') });
@@ -21,25 +21,7 @@ async function bootstrap() {
   app.enableShutdownHooks();
   await configureApp(app, env);
 
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle('DevLab API')
-    .setDescription(
-      'DevLab REST API with short-lived JWT access tokens, rotating HttpOnly refresh-token families, and CSRF protection. Refresh tokens are never returned in JSON bodies.',
-    )
-    .setVersion('0.3.0')
-    .addBearerAuth(
-      {
-        type: 'http',
-        scheme: 'bearer',
-        bearerFormat: 'JWT',
-        description: 'JWT access token from POST /auth/login or POST /auth/refresh',
-      },
-      'bearer',
-    )
-    .build();
-
-  const document = documentRateLimitResponses(SwaggerModule.createDocument(app, swaggerConfig));
-  SwaggerModule.setup('docs', app, document);
+  SwaggerModule.setup('docs', app, buildOpenApiDocument(app));
 
   await app.listen(env.API_PORT, '0.0.0.0');
 }

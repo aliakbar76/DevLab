@@ -73,6 +73,9 @@ describe('error normalizer', () => {
     expect(
       normalizeException({ code: 'FST_ERR_CTP_BODY_TOO_LARGE', statusCode: 413 }, request).body,
     ).toMatchObject({ statusCode: 413, code: API_ERROR_CODES.PAYLOAD_TOO_LARGE });
+    expect(
+      normalizeException({ statusCode: 415, message: 'Unsupported Media Type' }, request).body,
+    ).toMatchObject({ statusCode: 415, code: API_ERROR_CODES.UNSUPPORTED_MEDIA_TYPE });
   });
 
   it('hides unknown and Prisma failures behind INTERNAL_ERROR', () => {
@@ -102,9 +105,26 @@ describe('error normalizer', () => {
       { id: 'health-1', url: '/health/ready' },
     );
     expect(normalized.operational).toBe(true);
+    expect(normalized.statusCode).toBe(503);
     expect(normalized.body).toEqual({
       status: 'unavailable',
       checks: { database: 'down', redis: 'up' },
+    });
+  });
+
+  it('preserves GET /health unavailability bodies', () => {
+    const normalized = normalizeException(
+      new ServiceUnavailableException({
+        status: 'unavailable',
+        checks: { database: 'down' },
+      }),
+      { id: 'health-2', url: '/health' },
+    );
+    expect(normalized.operational).toBe(true);
+    expect(normalized.statusCode).toBe(503);
+    expect(normalized.body).toEqual({
+      status: 'unavailable',
+      checks: { database: 'down' },
     });
   });
 

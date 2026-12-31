@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { payloadTooLargeException, unsupportedMediaTypeException } from '../errors/domain-errors';
 import {
   PROFILE_ERROR_CODES,
   PROFILE_MESSAGES,
@@ -69,4 +70,12 @@ export function uploadRejectedException(path: string, message: string) {
     message,
     fieldErrors: [{ path, code: PROFILE_ERROR_CODES.UPLOAD_REJECTED, message }],
   });
+}
+
+export function uploadTooLargeException(path: string, message: string) {
+  return payloadTooLargeException({ path, fieldMessage: message });
+}
+
+export function unsupportedProfileMediaTypeException() {
+  return unsupportedMediaTypeException();
 }

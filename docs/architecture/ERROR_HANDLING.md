@@ -7,7 +7,7 @@ DevLab uses one error envelope, one client transport, and a presentation policy 
 1. Add a stable code in `packages/contracts` (`API_ERROR_CODES`, or the existing Auth/Profile/Rate Limit maps).
 2. Throw an `HttpException` whose body already contains `statusCode`, `code`, and a public `message`. Domain helpers live in `apps/api/src/errors/domain-errors.ts`.
 3. Map the code to an i18n path in `packages/auth/src/error-messages.ts` and add `en`/`fa` copy.
-4. Document the envelope in OpenAPI through `documentRateLimitResponses` (`ApiErrorEnvelope`).
+4. Document the envelope in OpenAPI through the shared response decorators in `apps/api/src/openapi/api-responses.ts` (`ApiErrorEnvelope`).
 
 Successful responses are unchanged. Canonical `fieldErrors` stay an array of `{ path, code, message, params? }`. The client also accepts the older `Record<string, string[]>` shape.
 
@@ -45,11 +45,19 @@ Every error response includes `X-Request-Id`. Incoming IDs are accepted only whe
 
 These keep their existing contracts:
 
-- `GET /health`, `/health/live`, `/health/ready` (`{ status, checks }` even on readiness 503)
+- `GET /health`, `/health/live`, `/health/ready` (`{ status }` or `{ status, checks }`; dependency failure is **503**, not 500)
 - Malformed CORS preflight: `text/plain` 400
 - Successful file downloads remain streams
 
 Membership misses stay **404**, now with `PROJECT_NOT_FOUND` or `TASK_NOT_FOUND`.
+
+Transport mapping:
+
+- Malformed JSON is **400** `MALFORMED_REQUEST`
+- Request bodies or profile files over the size limit are **413** `PAYLOAD_TOO_LARGE`
+- Unsupported `Content-Type` is **415** `UNSUPPORTED_MEDIA_TYPE`
+- Invalid profile file type or image dimensions stay **400** `UPLOAD_REJECTED`
+- Login, register, refresh, and CSRF keep **401** for Origin/CSRF failures
 
 ## Limits
 

@@ -2,7 +2,7 @@ import {
   PROFILE_MESSAGES,
   PROFILE_RESUME_MAX_BYTES,
 } from '@devlab/contracts';
-import { uploadRejectedException } from './profile-errors';
+import { uploadRejectedException, uploadTooLargeException } from './profile-errors';
 
 const BLOCKED_ANNOTATION_SUBTYPES = new Set([
   'FileAttachment',
@@ -55,8 +55,11 @@ export async function inspectResumePdf(
   declaredMime: string,
   filename: string,
 ): Promise<{ bytes: Buffer; mimeType: 'application/pdf' }> {
-  if (bytes.length === 0 || bytes.length > PROFILE_RESUME_MAX_BYTES) {
+  if (bytes.length === 0) {
     throw uploadRejectedException('resume', PROFILE_MESSAGES.resumeInvalid);
+  }
+  if (bytes.length > PROFILE_RESUME_MAX_BYTES) {
+    throw uploadTooLargeException('resume', PROFILE_MESSAGES.resumeInvalid);
   }
   if (!filename.toLowerCase().endsWith('.pdf') || declaredMime !== 'application/pdf') {
     throw uploadRejectedException('resume', PROFILE_MESSAGES.resumeInvalid);

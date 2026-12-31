@@ -5,7 +5,7 @@ import {
   PROFILE_MESSAGES,
 } from '@devlab/contracts';
 import sharp from 'sharp';
-import { uploadRejectedException } from './profile-errors';
+import { uploadRejectedException, uploadTooLargeException } from './profile-errors';
 
 export type InspectedProfileImage = {
   bytes: Buffer;
@@ -30,7 +30,7 @@ export async function inspectAndReencodeProfileImage(
     throw uploadRejectedException('profileImage', PROFILE_MESSAGES.imageInvalid);
   }
   if (bytes.length > PROFILE_IMAGE_MAX_BYTES) {
-    throw uploadRejectedException('profileImage', PROFILE_MESSAGES.imageInvalid);
+    throw uploadTooLargeException('profileImage', PROFILE_MESSAGES.imageInvalid);
   }
 
   const lowerName = filename.toLowerCase();

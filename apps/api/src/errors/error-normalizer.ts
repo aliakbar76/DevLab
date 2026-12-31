@@ -193,6 +193,13 @@ function mapLegacyHttpException(
       message: GENERIC_MESSAGES[API_ERROR_CODES.PAYLOAD_TOO_LARGE]!,
     };
   }
+  if (statusCode === 415) {
+    return {
+      statusCode,
+      code: API_ERROR_CODES.UNSUPPORTED_MEDIA_TYPE,
+      message: GENERIC_MESSAGES[API_ERROR_CODES.UNSUPPORTED_MEDIA_TYPE]!,
+    };
+  }
   if (statusCode === 400) {
     if (/json|unexpected token|unexpected end/i.test(text)) {
       return {

@@ -49,7 +49,7 @@ All routes require a Bearer access token and derive ownership from the session.
 | `GET` | `/profile/files/image` | Owner-only image bytes |
 | `GET` | `/profile/files/resume` | Owner-only PDF as attachment |
 
-Validation errors use `statusCode`, `code`, `message`, and `fieldErrors[{ path, code, message }]`. Unique conflicts map to `nationalId` or `mobile`.
+Validation errors use `statusCode`, `code`, `message`, and `fieldErrors[{ path, code, message }]`. Unique conflicts map to `nationalId` or `mobile`. Oversized uploads return **413** `PAYLOAD_TOO_LARGE`. Unsupported write `Content-Type` values return **415**. Invalid file type or image dimensions stay **400** `UPLOAD_REJECTED`.
 
 ## File storage
 

@@ -166,6 +166,16 @@ describe('API error envelope', () => {
     expect(typeof body.fieldErrors[0].code).toBe('string');
   });
 
+  it('returns unsupported media types as UNSUPPORTED_MEDIA_TYPE', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/projects',
+      headers: { ...authHeader, origin: TEST_ORIGIN, 'content-type': 'application/xml' },
+      payload: '<project />',
+    });
+    expectEnvelope(response, 415, API_ERROR_CODES.UNSUPPORTED_MEDIA_TYPE);
+  });
+
   it('returns malformed JSON as MALFORMED_REQUEST', async () => {
     const response = await app.inject({
       method: 'POST',
