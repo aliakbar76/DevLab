@@ -4,6 +4,8 @@ import * as React from 'react';
 import type { AuthSessionView } from '@devlab/contracts';
 import { Button } from '@devlab/ui';
 import { listSessions, revokeAllSessions, revokeSession } from './auth-actions';
+import { isDecisionNeededFailure } from './error-messages';
+import { useErrorPresentation } from './error-presentation';
 import { RateLimitNotice, useRateLimitCooldown } from './rate-limit-ui';
 import { useAuthStore } from './store';
 
@@ -30,6 +32,7 @@ export function SessionsPanel({ labels, onCurrentSessionRevoked }: SessionsPanel
   const [sessions, setSessions] = React.useState<AuthSessionView[]>([]);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const { showModal } = useErrorPresentation();
   const cooldown = useRateLimitCooldown();
   const captureRateLimit = cooldown.capture;
   const locked = busy || cooldown.active;
@@ -65,7 +68,11 @@ export function SessionsPanel({ labels, onCurrentSessionRevoked }: SessionsPanel
       await load();
     } catch (error) {
       if (!captureRateLimit(error)) {
-        setError(labels.loadError);
+        if (isDecisionNeededFailure(error)) {
+          showModal(error, { retryable: false });
+        } else {
+          setError(labels.loadError);
+        }
       }
     } finally {
       setBusy(false);
@@ -81,7 +88,11 @@ export function SessionsPanel({ labels, onCurrentSessionRevoked }: SessionsPanel
       onCurrentSessionRevoked?.();
     } catch (error) {
       if (!captureRateLimit(error)) {
-        setError(labels.loadError);
+        if (isDecisionNeededFailure(error)) {
+          showModal(error, { retryable: false });
+        } else {
+          setError(labels.loadError);
+        }
       }
       setBusy(false);
     }

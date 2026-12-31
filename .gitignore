@@ -4,7 +4,9 @@ node_modules
 
 # Build
 dist
+dist-e2e
 .next
+.next-e2e
 .turbo
 out
 build

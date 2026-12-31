@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import { assigneeNotMemberException, projectNotFoundException } from '../errors/domain-errors';
 import { PrismaService } from '../prisma/prisma.service';
 
 /**
@@ -19,7 +20,7 @@ export class MembershipService {
 
     if (!membership) {
       // Hide existence from non-members.
-      throw new NotFoundException('Project not found');
+      throw projectNotFoundException();
     }
   }
 
@@ -46,7 +47,7 @@ export class MembershipService {
     });
 
     if (!membership) {
-      throw new NotFoundException('Assignee is not a member of this project');
+      throw assigneeNotMemberException();
     }
   }
 }

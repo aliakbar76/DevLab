@@ -1,5 +1,6 @@
 'use client';
 
+import * as React from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { createProjectSchema, type CreateProjectInput } from '@devlab/contracts';
@@ -16,7 +17,8 @@ import {
   Textarea,
 } from '@devlab/ui';
 import { useCreateProject } from '@/hooks/use-api';
-import { errorMessage, validationMessage } from '@/lib/field-error';
+import { isDecisionNeededFailure, resolveErrorMessage } from '@devlab/auth';
+import { validationMessage } from '@/lib/field-error';
 import { useLocale } from '@/lib/locale';
 
 export function CreateProjectDialog({
@@ -48,9 +50,16 @@ export function CreateProjectDialog({
       createProject.reset();
       onOpenChange(false);
     } catch {
-      // Mutation error is rendered below.
+      // Field errors stay in the dialog. Network, timeout, and server failures open the shared modal.
     }
   }
+
+  React.useEffect(() => {
+    if (!open || !createProject.isSuccess) return;
+    form.reset();
+    createProject.reset();
+    onOpenChange(false);
+  }, [createProject, createProject.isSuccess, form, onOpenChange, open]);
 
   const nameError = validationMessage(form.formState.errors.name, t, 'name');
 
@@ -64,9 +73,14 @@ export function CreateProjectDialog({
         <form className="space-y-4" onSubmit={form.handleSubmit(onSubmit)}>
           <div className="space-y-2">
             <Label htmlFor="name">{t('common.name')}</Label>
-            <Input id="name" aria-invalid={nameError ? true : undefined} {...form.register('name')} />
+            <Input
+              id="name"
+              aria-invalid={nameError ? true : undefined}
+              aria-describedby={nameError ? 'create-project-name-error' : undefined}
+              {...form.register('name')}
+            />
             {nameError ? (
-              <p className="text-xs text-destructive" role="alert">
+              <p id="create-project-name-error" className="text-xs text-destructive" role="alert">
                 {nameError}
               </p>
             ) : null}
@@ -75,9 +89,9 @@ export function CreateProjectDialog({
             <Label htmlFor="description">{t('common.description')}</Label>
             <Textarea id="description" {...form.register('description')} />
           </div>
-          {createProject.isError ? (
+          {createProject.isError && !isDecisionNeededFailure(createProject.error) ? (
             <p className="text-sm text-destructive" role="alert">
-              {errorMessage(createProject.error, t('errors.createFailed'))}
+              {resolveErrorMessage(createProject.error, t, 'errors.createFailed')}
             </p>
           ) : null}
           <DialogFooter>

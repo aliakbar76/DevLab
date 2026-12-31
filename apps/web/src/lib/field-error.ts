@@ -1,11 +1,11 @@
+import { resolveErrorMessage, type ErrorTranslator } from '@devlab/auth';
 import type { MessagePath } from '@devlab/i18n';
 
-type Translator = (path: MessagePath) => string;
 type FieldName = 'name' | 'title' | 'description';
 
 export function validationMessage(
   error: { type?: string; message?: string } | undefined,
-  t: Translator,
+  t: ErrorTranslator,
   field: FieldName,
 ): string | null {
   if (!error) return null;
@@ -27,9 +27,14 @@ export function validationMessage(
     return t('validation.required');
   }
 
-  return raw || t('validation.required');
+  return t('validation.required');
 }
 
-export function errorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message.length > 0 ? error.message : fallback;
+export function errorMessage(error: unknown, fallback: string, t?: ErrorTranslator): string {
+  if (t) return resolveErrorMessage(error, t);
+  return fallback;
+}
+
+export function loadErrorTitle(isNotFound: boolean, t: (path: MessagePath) => string): string {
+  return isNotFound ? t('errors.projectNotFound') : t('errors.loadFailed');
 }

@@ -24,6 +24,6 @@ export const baseConfig = [
     },
   },
   {
-    ignores: ['dist/**', '.next/**', 'node_modules/**', 'coverage/**'],
+    ignores: ['dist/**', 'dist-e2e/**', '.next/**', '.next-e2e/**', 'node_modules/**', 'coverage/**'],
   },
 ];

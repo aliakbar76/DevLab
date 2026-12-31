@@ -1,5 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import type { CreateTaskInput, UpdateTaskInput } from '@devlab/contracts';
+import { taskNotFoundException } from '../errors/domain-errors';
 import { MembershipService } from '../membership/membership.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -21,7 +22,7 @@ export class TasksService {
   async getByIdForUser(userId: string, taskId: string) {
     const task = await this.prisma.task.findUnique({ where: { id: taskId } });
     if (!task) {
-      throw new NotFoundException('Task not found');
+      throw taskNotFoundException();
     }
     await this.memberships.assertMember(userId, task.projectId);
     return task;

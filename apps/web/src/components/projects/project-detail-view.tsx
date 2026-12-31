@@ -29,7 +29,8 @@ import {
   useProjectTasks,
   useUpdateProject,
 } from '@/hooks/use-api';
-import { errorMessage, validationMessage } from '@/lib/field-error';
+import { isDecisionNeededFailure, isNotFoundError, loadErrorTitle, resolveErrorMessage } from '@devlab/auth';
+import { validationMessage } from '@/lib/field-error';
 import { useLocale } from '@/lib/locale';
 import { percentComplete } from '@/lib/progress';
 
@@ -70,19 +71,33 @@ export function ProjectDetailView() {
       setConfirmOpen(false);
       router.push('/projects');
     } catch {
-      // Dialog stays open and shows the error.
+      // Dialog stays open for field errors. Decision-needed failures open the shared modal.
     }
   }
 
-  if (projectQuery.isError || (!projectQuery.isPending && !project)) {
+  React.useEffect(() => {
+    if (!deleteProject.isSuccess) return;
+    setConfirmOpen(false);
+    router.push('/projects');
+  }, [deleteProject.isSuccess, router]);
+
+  if (projectQuery.isError && !project) {
+    const notFound = isNotFoundError(projectQuery.error);
     return (
       <div className="space-y-4">
         <ErrorState
-          title={t('errors.projectNotFound')}
+          title={loadErrorTitle(projectQuery.error, t, 'errors.projectNotFound')}
+          description={notFound ? undefined : resolveErrorMessage(projectQuery.error, t)}
           action={
-            <Button asChild variant="outline">
-              <Link href="/projects">{t('projects.backToProjects')}</Link>
-            </Button>
+            notFound ? (
+              <Button asChild variant="outline">
+                <Link href="/projects">{t('projects.backToProjects')}</Link>
+              </Button>
+            ) : (
+              <Button type="button" variant="outline" onClick={() => void projectQuery.refetch()}>
+                {t('common.retry')}
+              </Button>
+            )
           }
         />
       </div>
@@ -97,6 +112,16 @@ export function ProjectDetailView() {
 
   return (
     <div className="space-y-6">
+      {projectQuery.isError ? (
+        <p className="text-sm text-muted-foreground" role="status">
+          {t('errors.backgroundRefresh')}
+        </p>
+      ) : null}
+      {tasksQuery.isError && !tasksQuery.data ? (
+        <p className="text-sm text-destructive" role="alert">
+          {resolveErrorMessage(tasksQuery.error, t)}
+        </p>
+      ) : null}
       <Button asChild variant="ghost" size="sm">
         <Link href="/projects">
           <ArrowLeft className="rtl:rotate-180" aria-hidden />
@@ -121,7 +146,13 @@ export function ProjectDetailView() {
       />
 
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <MemberAvatars members={membersQuery.data ?? []} max={8} />
+        {membersQuery.isError ? (
+          <p className="text-sm text-destructive" role="alert">
+            {t('errors.membersLoadFailed')}
+          </p>
+        ) : (
+          <MemberAvatars members={membersQuery.data ?? []} max={8} />
+        )}
         {tasksQuery.data ? (
           <div className="grid flex-1 gap-4 sm:grid-cols-3">
             <StatMetric label={t('common.tasks')} value={formatNumber(tasks.length, locale)} />
@@ -151,9 +182,9 @@ export function ProjectDetailView() {
               <Label htmlFor="description">{t('common.description')}</Label>
               <Textarea id="description" {...form.register('description')} />
             </div>
-            {updateProject.isError ? (
+            {updateProject.isError && !isDecisionNeededFailure(updateProject.error) ? (
               <p className="text-sm text-destructive" role="alert">
-                {errorMessage(updateProject.error, t('errors.saveFailed'))}
+                {resolveErrorMessage(updateProject.error, t, 'errors.saveFailed')}
               </p>
             ) : null}
             <Button
@@ -177,7 +208,9 @@ export function ProjectDetailView() {
         pending={deleteProject.isPending}
         pendingLabel={t('common.deleting')}
         errorMessage={
-          deleteProject.isError ? errorMessage(deleteProject.error, t('errors.deleteFailed')) : null
+          deleteProject.isError && !isDecisionNeededFailure(deleteProject.error)
+            ? resolveErrorMessage(deleteProject.error, t, 'errors.deleteFailed')
+            : null
         }
         onOpenChange={setConfirmOpen}
         onConfirm={() => void onDelete()}

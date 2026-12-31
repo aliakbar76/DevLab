@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect } from 'react';
 import { LoginForm, resolveSafeNextPath, useAuthStore } from '@devlab/auth';
-import { LanguageSwitcher, ThemeSwitcher } from '@devlab/ui';
+import { LanguageSwitcher, PageLoader, ThemeSwitcher } from '@devlab/ui';
 import { useLocale } from '@/lib/locale';
 
 function LoginPageContent() {
@@ -21,7 +21,7 @@ function LoginPageContent() {
   }, [nextPath, router, shouldRedirect]);
 
   if (status === 'initializing' || shouldRedirect) {
-    return null;
+    return <PageLoader label={t('common.loading')} hint={t('common.loadingHint')} />;
   }
 
   return (
@@ -62,6 +62,7 @@ function LoginPageContent() {
           invalidCredentials: t('auth.invalidCredentials'),
           genericError: t('errors.generic'),
         }}
+        t={t}
         onSuccess={() => {
           router.replace(resolveSafeNextPath(searchParams.get('next'), '/'));
         }}

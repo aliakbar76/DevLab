@@ -34,7 +34,8 @@ export function useProjects() {
   return useQuery({
     queryKey: queryKeys.projects.list(userId),
     enabled: ready,
-    queryFn: () => apiRequest<ProjectSummary[]>('/projects'),
+    queryFn: ({ signal }) => apiRequest<ProjectSummary[]>('/projects', { signal }),
+    meta: { errorOwner: 'page' },
   });
 }
 
@@ -43,7 +44,8 @@ export function useDashboard() {
   return useQuery({
     queryKey: queryKeys.dashboard.byUser(userId),
     enabled: ready,
-    queryFn: () => apiRequest<WorkspaceDashboard>('/dashboard'),
+    queryFn: ({ signal }) => apiRequest<WorkspaceDashboard>('/dashboard', { signal }),
+    meta: { errorOwner: 'page' },
   });
 }
 
@@ -52,7 +54,8 @@ export function useProject(projectId: string) {
   return useQuery({
     queryKey: queryKeys.projects.detail(userId, projectId),
     enabled: ready && Boolean(projectId),
-    queryFn: () => apiRequest<Project>(`/projects/${projectId}`),
+    queryFn: ({ signal }) => apiRequest<Project>(`/projects/${projectId}`, { signal }),
+    meta: { errorOwner: 'page' },
   });
 }
 
@@ -61,7 +64,8 @@ export function useProjectMembers(projectId: string) {
   return useQuery({
     queryKey: queryKeys.projects.members(userId, projectId),
     enabled: ready && Boolean(projectId),
-    queryFn: () => apiRequest<User[]>(`/projects/${projectId}/members`),
+    queryFn: ({ signal }) => apiRequest<User[]>(`/projects/${projectId}/members`, { signal }),
+    meta: { errorOwner: 'page' },
   });
 }
 
@@ -70,7 +74,8 @@ export function useProjectTasks(projectId: string) {
   return useQuery({
     queryKey: queryKeys.tasks.byProject(userId, projectId),
     enabled: ready && Boolean(projectId),
-    queryFn: () => apiRequest<Task[]>(`/projects/${projectId}/tasks`),
+    queryFn: ({ signal }) => apiRequest<Task[]>(`/projects/${projectId}/tasks`, { signal }),
+    meta: { errorOwner: 'page' },
   });
 }
 
@@ -82,6 +87,7 @@ export function useCreateProject() {
         method: 'POST',
         body: input,
       }),
+    meta: { errorOwner: 'modal' },
     onSuccess: async () => {
       await invalidateWorkspace(queryClient);
     },
@@ -96,6 +102,7 @@ export function useUpdateProject(projectId: string) {
         method: 'PATCH',
         body: input,
       }),
+    meta: { errorOwner: 'modal' },
     onSuccess: async () => {
       await invalidateWorkspace(queryClient);
     },
@@ -109,6 +116,7 @@ export function useDeleteProject() {
       apiRequest<{ id: string; deleted: true }>(`/projects/${projectId}`, {
         method: 'DELETE',
       }),
+    meta: { errorOwner: 'modal' },
     onSuccess: async () => {
       await invalidateWorkspace(queryClient);
     },
@@ -123,6 +131,7 @@ export function useCreateTask(projectId: string) {
         method: 'POST',
         body: input,
       }),
+    meta: { errorOwner: 'modal' },
     onSuccess: async () => {
       await invalidateWorkspace(queryClient);
     },
@@ -137,6 +146,7 @@ export function useUpdateTask(_projectId: string) {
         method: 'PATCH',
         body: input,
       }),
+    meta: { errorOwner: 'modal' },
     onSuccess: async () => {
       await invalidateWorkspace(queryClient);
     },
@@ -150,6 +160,7 @@ export function useDeleteTask(_projectId: string) {
       apiRequest<{ id: string; deleted: true }>(`/tasks/${taskId}`, {
         method: 'DELETE',
       }),
+    meta: { errorOwner: 'modal' },
     onSuccess: async () => {
       await invalidateWorkspace(queryClient);
     },

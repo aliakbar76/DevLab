@@ -49,7 +49,9 @@ export function buildE2eRateLimitEnv(options: {
     RATE_LIMIT_GENERAL_FAILURE_MODE: 'closed',
     RATE_LIMIT_IPV6_PREFIX_LENGTH: '64',
     REDIS_CONNECT_TIMEOUT_MS: '2000',
-    REDIS_COMMAND_TIMEOUT_MS: '1000',
+    // Functional e2e is fail-closed like production, but a 1s Redis command
+    // timeout flakes under parallel browsers. The strict profile keeps 1s.
+    REDIS_COMMAND_TIMEOUT_MS: isRateLimitProfile() ? '1000' : '5000',
     TRUSTED_PROXY_CIDRS: '',
   };
   const strict = isRateLimitProfile();

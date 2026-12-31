@@ -23,7 +23,7 @@ import { MemberAvatars } from '@/components/member-avatars';
 import { useDashboard } from '@/hooks/use-api';
 import { useLocale } from '@/lib/locale';
 import { percentComplete } from '@/lib/progress';
-import { errorMessage } from '@/lib/field-error';
+import { resolveErrorMessage } from '@devlab/auth';
 import { STATUS_LABEL_PATH } from '@/lib/status';
 
 export function OverviewView() {
@@ -43,10 +43,10 @@ export function OverviewView() {
         }
       />
 
-      {dashboardQuery.isError ? (
+      {dashboardQuery.isError && !data ? (
         <ErrorState
           title={t('errors.loadFailed')}
-          description={errorMessage(dashboardQuery.error, t('errors.generic'))}
+          description={resolveErrorMessage(dashboardQuery.error, t)}
           action={
             <Button type="button" variant="outline" onClick={() => void dashboardQuery.refetch()}>
               {t('common.retry')}
@@ -57,6 +57,11 @@ export function OverviewView() {
         <PageLoader label={t('common.loading')} hint={t('common.loadingHint')} />
       ) : (
         <>
+          {dashboardQuery.isError ? (
+            <p className="text-sm text-muted-foreground" role="status">
+              {t('errors.backgroundRefresh')}
+            </p>
+          ) : null}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Card>
               <CardContent>

@@ -2,11 +2,17 @@
 
 import * as React from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Eye, EyeOff } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { loginRequestSchema, type LoginRequest } from '@devlab/contracts';
-import { Button, Input, Label } from '@devlab/ui';
+import { Button, Input, Label, PasswordInput, focusFirstInvalidField } from '@devlab/ui';
 import { ApiError } from './api-client';
+import {
+  isDecisionNeededFailure,
+  resolveClientFieldError,
+  resolveErrorMessage,
+  type ErrorTranslator,
+} from './error-messages';
+import { useErrorPresentation } from './error-presentation';
 import { RateLimitNotice, useRateLimitCooldown } from './rate-limit-ui';
 import { loginWithPassword } from './auth-actions';
 
@@ -24,11 +30,12 @@ export type LoginFormLabels = {
 type LoginFormProps = {
   labels: LoginFormLabels;
   onSuccess: () => void;
+  t?: ErrorTranslator;
 };
 
-export function LoginForm({ labels, onSuccess }: LoginFormProps) {
-  const [showPassword, setShowPassword] = React.useState(false);
-  const [formError, setFormError] = React.useState<string | null>(null);
+export function LoginForm({ labels, onSuccess, t }: LoginFormProps) {
+  const [formError, setFormError] = React.useState<'credentials' | 'generic' | unknown>(null);
+  const { showModal } = useErrorPresentation();
   const cooldown = useRateLimitCooldown();
   const {
     register,
@@ -42,7 +49,9 @@ export function LoginForm({ labels, onSuccess }: LoginFormProps) {
     },
   });
 
-  const onSubmit = handleSubmit(async (values) => {
+  const formRef = React.useRef<HTMLFormElement>(null);
+  const onSubmit = handleSubmit(
+    async (values) => {
     if (cooldown.active) return;
     setFormError(null);
     try {
@@ -53,15 +62,29 @@ export function LoginForm({ labels, onSuccess }: LoginFormProps) {
         return;
       }
       if (error instanceof ApiError && error.status === 401) {
-        setFormError(labels.invalidCredentials);
+        setFormError('credentials');
         return;
       }
-      setFormError(labels.genericError);
+      if (isDecisionNeededFailure(error)) {
+        showModal(error, {
+          retryable: true,
+          retry: async () => {
+            await loginWithPassword(values);
+            onSuccess();
+          },
+        });
+        return;
+      }
+      setFormError(t ? error : 'generic');
     }
-  });
+    },
+    () => {
+      window.requestAnimationFrame(() => focusFirstInvalidField(formRef.current));
+    },
+  );
 
   return (
-    <form className="flex flex-col gap-4" onSubmit={onSubmit} noValidate>
+    <form ref={formRef} className="flex flex-col gap-4" onSubmit={onSubmit} noValidate>
       <div className="flex flex-col gap-2">
         <Label htmlFor="auth-identifier">{labels.identifier}</Label>
         <Input
@@ -69,40 +92,44 @@ export function LoginForm({ labels, onSuccess }: LoginFormProps) {
           autoComplete="username"
           disabled={isSubmitting}
           aria-invalid={Boolean(errors.identifier)}
+          aria-describedby={errors.identifier ? 'auth-identifier-error' : undefined}
           {...register('identifier')}
         />
         {errors.identifier ? (
-          <p className="text-sm text-destructive">{errors.identifier.message}</p>
+          <p id="auth-identifier-error" className="text-sm text-destructive">
+            {t ? resolveClientFieldError(errors.identifier, t) : labels.genericError}
+          </p>
         ) : null}
       </div>
 
       <div className="flex flex-col gap-2">
         <Label htmlFor="auth-password">{labels.password}</Label>
-        <div className="relative">
-          <Input
-            id="auth-password"
-            type={showPassword ? 'text' : 'password'}
-            autoComplete="current-password"
-            disabled={isSubmitting}
-            className="pe-10"
-            aria-invalid={Boolean(errors.password)}
-            {...register('password')}
-          />
-          <button
-            type="button"
-            className="absolute inset-y-0 end-0 flex items-center px-3 text-muted-foreground"
-            aria-label={showPassword ? labels.hidePassword : labels.showPassword}
-            onClick={() => setShowPassword((value) => !value)}
-          >
-            {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-          </button>
-        </div>
+        <PasswordInput
+          id="auth-password"
+          autoComplete="current-password"
+          disabled={isSubmitting}
+          showLabel={labels.showPassword}
+          hideLabel={labels.hidePassword}
+          aria-invalid={Boolean(errors.password)}
+          aria-describedby={errors.password ? 'auth-password-error' : undefined}
+          {...register('password')}
+        />
         {errors.password ? (
-          <p className="text-sm text-destructive">{errors.password.message}</p>
+          <p id="auth-password-error" className="text-sm text-destructive">
+            {t ? resolveClientFieldError(errors.password, t) : labels.genericError}
+          </p>
         ) : null}
       </div>
 
-      {formError ? <p className="text-sm text-destructive">{formError}</p> : null}
+      {formError ? (
+        <p className="text-sm text-destructive" role="alert">
+          {formError === 'credentials'
+            ? labels.invalidCredentials
+            : formError === 'generic' || !t
+              ? labels.genericError
+              : resolveErrorMessage(formError, t)}
+        </p>
+      ) : null}
       {cooldown.until !== null ? <RateLimitNotice until={cooldown.until} /> : null}
 
       <Button type="submit" disabled={isSubmitting || cooldown.active}>

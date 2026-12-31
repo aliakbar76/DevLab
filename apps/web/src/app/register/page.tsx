@@ -52,6 +52,7 @@ export default function RegisterPage() {
           conflict: t('auth.conflict'),
           genericError: t('errors.generic'),
         }}
+        t={t}
         onSuccess={() => {
           router.replace('/login');
         }}

@@ -1,5 +1,6 @@
 'use client';
 
+import * as React from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { createTaskSchema, type CreateTaskInput, type TaskStatus } from '@devlab/contracts';
@@ -21,7 +22,8 @@ import {
   Textarea,
 } from '@devlab/ui';
 import { useCreateTask, useProjectMembers } from '@/hooks/use-api';
-import { errorMessage, validationMessage } from '@/lib/field-error';
+import { isDecisionNeededFailure, resolveErrorMessage } from '@devlab/auth';
+import { validationMessage } from '@/lib/field-error';
 import { useLocale } from '@/lib/locale';
 import { STATUS_OPTION_PATH } from '@/lib/status';
 
@@ -66,9 +68,16 @@ export function CreateTaskDialog({
       createTask.reset();
       onOpenChange(false);
     } catch {
-      // Mutation error is rendered below.
+      // Field errors stay in the dialog. Network, timeout, and server failures open the shared modal.
     }
   }
+
+  React.useEffect(() => {
+    if (!open || !createTask.isSuccess) return;
+    form.reset({ title: '', description: '', status: 'TODO', assigneeId: null });
+    createTask.reset();
+    onOpenChange(false);
+  }, [createTask, createTask.isSuccess, form, onOpenChange, open]);
 
   const titleError = validationMessage(form.formState.errors.title, t, 'title');
 
@@ -123,6 +132,11 @@ export function CreateTaskDialog({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="unassigned">{t('common.unassigned')}</SelectItem>
+                {membersQuery.isError ? (
+                  <SelectItem value="members-error" disabled>
+                    {t('errors.membersLoadFailed')}
+                  </SelectItem>
+                ) : null}
                 {(membersQuery.data ?? []).map((member) => (
                   <SelectItem key={member.id} value={member.id}>
                     {member.name}
@@ -131,9 +145,9 @@ export function CreateTaskDialog({
               </SelectContent>
             </Select>
           </div>
-          {createTask.isError ? (
+          {createTask.isError && !isDecisionNeededFailure(createTask.error) ? (
             <p className="text-sm text-destructive" role="alert">
-              {errorMessage(createTask.error, t('errors.createFailed'))}
+              {resolveErrorMessage(createTask.error, t, 'errors.createFailed')}
             </p>
           ) : null}
           <DialogFooter>

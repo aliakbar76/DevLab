@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiRequest } from './api-client';
-import { ApiError, DEFAULT_RETRY_AFTER_SECONDS, parseRetryAfter } from './api-error';
+import { ApiError, DEFAULT_RETRY_AFTER_SECONDS, parseRetryAfter, toApiError } from './api-error';
 import { bootstrapSession, logout, resetBootstrapCoordinator } from './auth-actions';
 import { shouldRetryQuery } from './query-policy';
 import { useRateLimitStore } from './rate-limit-store';
@@ -61,6 +61,14 @@ describe('client rate limit handling', () => {
     expect(parseRetryAfter(null, { retryAfter: 7 })).toBe(7);
     expect(parseRetryAfter('soon')).toBe(DEFAULT_RETRY_AFTER_SECONDS);
     expect(parseRetryAfter('0')).toBe(1);
+  });
+
+  it('reads Retry-After from a rate-limit unavailable response', () => {
+    const error = toApiError(
+      new Response(null, { status: 503, headers: { 'Retry-After': '26' } }),
+      { statusCode: 503, code: 'RATE_LIMIT_UNAVAILABLE', message: 'down', retryAfter: 26 },
+    );
+    expect(error.retryAfterSeconds).toBe(26);
   });
 
   it('surfaces 429 without refreshing or clearing auth', async () => {
@@ -124,6 +132,7 @@ describe('client rate limit handling', () => {
   it('does not retry rate limited queries', () => {
     expect(shouldRetryQuery(0, new ApiError('x', 429))).toBe(false);
     expect(shouldRetryQuery(0, new ApiError('x', 500))).toBe(true);
-    expect(shouldRetryQuery(3, new ApiError('x', 500))).toBe(false);
+    expect(shouldRetryQuery(2, new ApiError('x', 500))).toBe(false);
+    expect(shouldRetryQuery(0, new ApiError('x', 404))).toBe(false);
   });
 });

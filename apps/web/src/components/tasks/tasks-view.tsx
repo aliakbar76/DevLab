@@ -14,6 +14,7 @@ import {
   StatMetric,
   TASK_STATUSES,
 } from '@devlab/ui';
+import { isDecisionNeededFailure, isNotFoundError, loadErrorTitle, resolveErrorMessage } from '@devlab/auth';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { MemberAvatars } from '@/components/member-avatars';
 import { CreateTaskDialog } from '@/components/tasks/create-task-dialog';
@@ -25,7 +26,6 @@ import {
   useProjectTasks,
   useUpdateTask,
 } from '@/hooks/use-api';
-import { errorMessage } from '@/lib/field-error';
 import { useLocale } from '@/lib/locale';
 import { percentComplete } from '@/lib/progress';
 import { STATUS_LABEL_PATH } from '@/lib/status';
@@ -51,18 +51,32 @@ export function TasksView() {
       await deleteTask.mutateAsync(deleteId);
       setDeleteId(null);
     } catch {
-      // Dialog stays open and shows the error.
+      // Dialog stays open for field errors. Decision-needed failures open the shared modal.
     }
   }
 
-  if (projectQuery.isError) {
+  React.useEffect(() => {
+    if (!deleteTask.isSuccess) return;
+    setDeleteId(null);
+    deleteTask.reset();
+  }, [deleteTask, deleteTask.isSuccess]);
+
+  if (projectQuery.isError && !projectQuery.data) {
+    const notFound = isNotFoundError(projectQuery.error);
     return (
       <ErrorState
-        title={t('errors.projectNotFound')}
+        title={loadErrorTitle(projectQuery.error, t, 'errors.projectNotFound')}
+        description={notFound ? undefined : resolveErrorMessage(projectQuery.error, t)}
         action={
-          <Button asChild variant="outline">
-            <Link href="/projects">{t('projects.backToProjects')}</Link>
-          </Button>
+          notFound ? (
+            <Button asChild variant="outline">
+              <Link href="/projects">{t('projects.backToProjects')}</Link>
+            </Button>
+          ) : (
+            <Button type="button" variant="outline" onClick={() => void projectQuery.refetch()}>
+              {t('common.retry')}
+            </Button>
+          )
         }
       />
     );
@@ -90,7 +104,13 @@ export function TasksView() {
       />
 
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <MemberAvatars members={membersQuery.data ?? []} max={8} />
+        {membersQuery.isError ? (
+          <p className="text-sm text-destructive" role="alert">
+            {t('errors.membersLoadFailed')}
+          </p>
+        ) : (
+          <MemberAvatars members={membersQuery.data ?? []} max={8} />
+        )}
         {tasks ? (
           <div className="grid flex-1 gap-4 sm:grid-cols-3">
             <StatMetric label={t('common.tasks')} value={formatNumber(tasks.length, locale)} />
@@ -103,10 +123,10 @@ export function TasksView() {
         ) : null}
       </div>
 
-      {tasksQuery.isError ? (
+      {tasksQuery.isError && !tasks ? (
         <ErrorState
           title={t('errors.loadFailed')}
-          description={errorMessage(tasksQuery.error, t('errors.generic'))}
+          description={resolveErrorMessage(tasksQuery.error, t)}
           action={
             <Button type="button" variant="outline" onClick={() => void tasksQuery.refetch()}>
               {t('common.retry')}
@@ -128,6 +148,11 @@ export function TasksView() {
         />
       ) : (
         <div className="space-y-6">
+          {tasksQuery.isError ? (
+            <p className="text-sm text-muted-foreground" role="status">
+              {t('errors.backgroundRefresh')}
+            </p>
+          ) : null}
           {TASK_STATUSES.map((status) => {
             const columnTasks = tasks.filter((task) => task.status === status);
             if (columnTasks.length === 0) return null;
@@ -146,6 +171,8 @@ export function TasksView() {
                       setPendingTaskId(taskId);
                       try {
                         await updateTask.mutateAsync({ taskId, input });
+                      } catch {
+                        // Network, timeout, and server failures open the shared modal.
                       } finally {
                         setPendingTaskId(null);
                       }
@@ -168,7 +195,11 @@ export function TasksView() {
         closeLabel={t('common.close')}
         pending={deleteTask.isPending}
         pendingLabel={t('common.deleting')}
-        errorMessage={deleteTask.isError ? errorMessage(deleteTask.error, t('errors.deleteFailed')) : null}
+        errorMessage={
+          deleteTask.isError && !isDecisionNeededFailure(deleteTask.error)
+            ? resolveErrorMessage(deleteTask.error, t, 'errors.deleteFailed')
+            : null
+        }
         onOpenChange={(next) => {
           if (!next) setDeleteId(null);
         }}

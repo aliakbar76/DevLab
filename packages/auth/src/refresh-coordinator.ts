@@ -7,7 +7,19 @@ import {
   type AuthErrorCode,
   type RefreshResponse,
 } from '@devlab/contracts';
-import { ApiError, isTransientApiError, retryAfterOf, toApiError } from './api-error';
+import {
+  ApiError,
+  DEFAULT_API_TIMEOUT_MS,
+  NetworkError,
+  RequestAbortedError,
+  TimeoutError,
+  isAbortError,
+  isTemporaryAuthFailure,
+  isTransientApiError,
+  retryAfterOf,
+  toApiError,
+} from './api-error';
+import { composeAbortSignals, readResponseBody } from './http-body';
 import { publishAuthEvent, subscribeAuthEvents, withRefreshLock } from './auth-channel';
 import { getAuthGeneration, notifyTerminalAuthFailure, useAuthStore } from './store';
 
@@ -65,6 +77,19 @@ export function startRefreshCooldown(error: ApiError): void {
   publishAuthEvent({ type: 'refresh-cooldown', until, status: error.status });
 }
 
+async function fetchWithTimeout(input: string, init: RequestInit): Promise<Response> {
+  const abort = composeAbortSignals(undefined, DEFAULT_API_TIMEOUT_MS);
+  try {
+    return await fetch(input, { ...init, signal: abort.signal });
+  } catch (error) {
+    if (abort.didTimeout()) throw new TimeoutError(DEFAULT_API_TIMEOUT_MS);
+    if (isAbortError(error)) throw new RequestAbortedError();
+    throw new NetworkError('Network request failed', error);
+  } finally {
+    abort.cleanup();
+  }
+}
+
 /** Remaining refresh cooldown in seconds, or 0 when refresh may proceed. */
 export function getRefreshCooldownSeconds(): number {
   const error = activeCooldownError();
@@ -107,19 +132,14 @@ export function isRefreshableFailure(status: number, body: unknown): boolean {
 }
 
 async function fetchFreshCsrf(): Promise<string> {
-  const response = await fetch(`${resolveApiUrl()}/auth/csrf`, {
+  const response = await fetchWithTimeout(`${resolveApiUrl()}/auth/csrf`, {
     method: 'GET',
     credentials: 'include',
   });
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch {
-    body = undefined;
-  }
+  const body = await readResponseBody(response);
   if (!response.ok) {
     const apiError = toApiError(response, body);
-    if (isTransientApiError(apiError)) {
+    if (isTransientApiError(apiError) || apiError.status >= 500) {
       throw apiError;
     }
     throw Object.assign(new Error('CSRF bootstrap failed'), {
@@ -145,8 +165,10 @@ async function performRefresh(generation: number): Promise<RefreshResult> {
   }
 
   const previousStatus = useAuthStore.getState().status;
-  const deferRefresh = (error: ApiError): never => {
-    startRefreshCooldown(error);
+  const deferRefresh = (error: unknown): never => {
+    if (error instanceof ApiError && (isTransientApiError(error) || error.status >= 500)) {
+      startRefreshCooldown(error);
+    }
     if (getAuthGeneration() === generation) {
       useAuthStore.getState().setStatus(previousStatus);
     }
@@ -159,7 +181,7 @@ async function performRefresh(generation: number): Promise<RefreshResult> {
   try {
     csrf = await fetchFreshCsrf();
   } catch (error) {
-    if (isTransientApiError(error)) {
+    if (isTemporaryAuthFailure(error)) {
       deferRefresh(error);
     }
     notifyTerminalAuthFailure();
@@ -168,7 +190,7 @@ async function performRefresh(generation: number): Promise<RefreshResult> {
 
   let response: Response;
   try {
-    response = await fetch(`${resolveApiUrl()}/auth/refresh`, {
+    response = await fetchWithTimeout(`${resolveApiUrl()}/auth/refresh`, {
       method: 'POST',
       credentials: 'include',
       headers: {
@@ -183,7 +205,7 @@ async function performRefresh(generation: number): Promise<RefreshResult> {
 
   let body: unknown;
   try {
-    body = await response.json();
+    body = await readResponseBody(response);
   } catch {
     notifyTerminalAuthFailure({ blockAutoRefresh: true });
     throw Object.assign(new Error('Refresh response was unreadable'), { status: response.status });
@@ -191,7 +213,7 @@ async function performRefresh(generation: number): Promise<RefreshResult> {
 
   if (!response.ok) {
     const apiError = toApiError(response, body);
-    if (isTransientApiError(apiError)) {
+    if (isTransientApiError(apiError) || apiError.status >= 500) {
       deferRefresh(apiError);
     }
     notifyTerminalAuthFailure();

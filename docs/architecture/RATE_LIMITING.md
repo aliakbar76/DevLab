@@ -205,7 +205,7 @@ Cache-Control: no-store
 - Login, registration, and session management show a countdown and block resubmission.
 - Other rate limited calls show an app-wide banner.
 - A rate limited refresh keeps the session and starts a cooldown shared across tabs.
-- Bootstrap shows a recovery screen with a manual retry.
+- Bootstrap shows the shared Smart Error Modal with a manual retry.
 - A rate limited logout keeps the session.
 - Expired cooldowns never replay requests.
 

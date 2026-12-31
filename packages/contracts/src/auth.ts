@@ -249,6 +249,7 @@ export const authErrorSchema = z.object({
   statusCode: z.number().int(),
   code: z.nativeEnum(AUTH_ERROR_CODES),
   message: z.string(),
+  requestId: z.string().min(1).optional(),
 });
 
 export type AuthError = z.infer<typeof authErrorSchema>;
@@ -259,6 +260,7 @@ export const rateLimitErrorSchema = z.object({
   message: z.string(),
   /** Whole seconds to wait before retrying. */
   retryAfter: z.number().int().positive(),
+  requestId: z.string().min(1).optional(),
 });
 
 export type RateLimitError = z.infer<typeof rateLimitErrorSchema>;
@@ -267,6 +269,7 @@ export const rateLimitUnavailableErrorSchema = z.object({
   statusCode: z.literal(503),
   code: z.literal(AUTH_ERROR_CODES.RATE_LIMIT_UNAVAILABLE),
   message: z.string(),
+  requestId: z.string().min(1).optional(),
 });
 
 export type RateLimitUnavailableError = z.infer<typeof rateLimitUnavailableErrorSchema>;

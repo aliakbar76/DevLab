@@ -1,8 +1,5 @@
-import {
-  ConflictException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { userNotFoundException } from '../errors/domain-errors';
 import {
   PROFILE_MESSAGES,
   PROFILE_TERMS_VERSION,
@@ -219,7 +216,7 @@ export class ProfileService {
   private async requireUser(userId: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) {
-      throw new NotFoundException('User not found');
+      throw userNotFoundException();
     }
     return user;
   }

@@ -14,7 +14,8 @@ export function useAdminStats() {
   return useQuery({
     queryKey: adminQueryKeys.stats,
     enabled: ready,
-    queryFn: () => apiRequest<AdminStats>('/admin/stats'),
+    queryFn: ({ signal }) => apiRequest<AdminStats>('/admin/stats', { signal }),
+    meta: { errorOwner: 'page' },
   });
 }
 
@@ -23,7 +24,8 @@ export function useAdminUsers() {
   return useQuery({
     queryKey: adminQueryKeys.users,
     enabled: ready,
-    queryFn: () => apiRequest<User[]>('/users'),
+    queryFn: ({ signal }) => apiRequest<User[]>('/users', { signal }),
+    meta: { errorOwner: 'page' },
   });
 }
 
@@ -32,7 +34,8 @@ export function useAdminProjects() {
   return useQuery({
     queryKey: adminQueryKeys.projects,
     enabled: ready,
-    queryFn: () => apiRequest<Project[]>('/admin/projects'),
+    queryFn: ({ signal }) => apiRequest<Project[]>('/admin/projects', { signal }),
+    meta: { errorOwner: 'page' },
   });
 }
 
@@ -41,6 +44,7 @@ export function useAdminTasks() {
   return useQuery({
     queryKey: adminQueryKeys.tasks,
     enabled: ready,
-    queryFn: () => apiRequest<Task[]>('/admin/tasks'),
+    queryFn: ({ signal }) => apiRequest<Task[]>('/admin/tasks', { signal }),
+    meta: { errorOwner: 'page' },
   });
 }

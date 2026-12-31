@@ -46,7 +46,15 @@ export function AuthBootstrap({ children }: { children: React.ReactNode }) {
     });
 
     async function run() {
-      useAuthStore.getState().setStatus('initializing');
+      const current = useAuthStore.getState();
+      // Fast Refresh and Strict Mode remount this tree. Do not drop an
+      // in-memory session that login or a completed bootstrap already restored.
+      if (current.status === 'authenticated' && current.accessToken && current.user) {
+        return;
+      }
+      if (current.status !== 'deferred') {
+        current.setStatus('initializing');
+      }
       const ok = await bootstrapSession();
       if (cancelled) {
         return;
@@ -76,7 +84,12 @@ export function AuthBootstrap({ children }: { children: React.ReactNode }) {
 
   if (status === 'deferred' && deferral) {
     return (
-      <BootstrapRecovery until={deferral.until} kind={deferral.kind} onRetry={() => void retry()} />
+      <BootstrapRecovery
+        until={deferral.until}
+        kind={deferral.kind}
+        error={deferral.error}
+        onRetry={retry}
+      />
     );
   }
 

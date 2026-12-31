@@ -419,12 +419,20 @@ export const profileFieldErrorSchema = z.object({
   path: z.string(),
   code: z.string(),
   message: z.string(),
+  params: z
+    .object({
+      min: z.union([z.string(), z.number()]).optional(),
+      max: z.union([z.string(), z.number()]).optional(),
+      path: z.string().optional(),
+    })
+    .optional(),
 });
 
 export const profileErrorResponseSchema = z.object({
   statusCode: z.number().int(),
   code: z.string(),
   message: z.string(),
+  requestId: z.string().min(1).optional(),
   fieldErrors: z.array(profileFieldErrorSchema).optional(),
 });
 

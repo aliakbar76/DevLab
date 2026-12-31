@@ -71,6 +71,7 @@ Import from `@devlab/ui`. Props that contain words the user can read are require
 | `StatMetric` | Label plus value |
 | `PageHeader` | Title, description, optional eyebrow and actions |
 | `EmptyState`, `ErrorState` | Empty and failed data regions |
+| `SmartErrorModal` | Shared Web/Admin decision modal for network, server, and timeout failures |
 | `Avatar` | Person mark |
 | `Skeleton` | Loading placeholder |
 | `Separator` | Divider |

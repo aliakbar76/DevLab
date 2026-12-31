@@ -331,13 +331,13 @@ for (const app of ['web', 'admin'] as const) {
 
         const refreshes = countRequests(context, '/auth/refresh');
         await page.reload();
-        const recovery = page.getByTestId('auth-recovery');
+        const recovery = page.getByTestId('smart-error-modal');
         await expect(recovery).toContainText(MESSAGES.en.limited);
         await expect(page).not.toHaveURL(/\/login/);
         await page.waitForTimeout(1_500);
         expect(refreshes.value).toBe(1);
 
-        const retry = recovery.getByRole('button');
+        const retry = recovery.getByRole('button', { name: /try again/i });
         await expect(retry).toBeEnabled({ timeout: (quota.windowSeconds + 3) * 1000 });
         await retry.click();
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

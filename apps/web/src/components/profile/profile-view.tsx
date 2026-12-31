@@ -14,9 +14,15 @@ import {
   createCompleteProfileSchema,
   type CurrentProfileResponse,
   type EmploymentType,
-  type ProfileFieldError,
 } from '@devlab/contracts';
-import { ApiError } from '@devlab/auth';
+import {
+  ApiError,
+  isDecisionNeededFailure,
+  loadErrorTitle,
+  resolveErrorMessage,
+  translateFormFieldError,
+  type ErrorTranslator,
+} from '@devlab/auth';
 import {
   Button,
   Card,
@@ -119,7 +125,16 @@ function assignFormError(
   }
 }
 
-function FieldMessage({ id, message }: { id: string; message?: string }) {
+function FieldMessage({
+  id,
+  error,
+  t,
+}: {
+  id: string;
+  error?: { type?: string; message?: string };
+  t: ErrorTranslator;
+}) {
+  const message = translateFormFieldError(error, t);
   if (!message) return null;
   return (
     <p id={id} className="text-xs text-destructive" role="alert">
@@ -155,14 +170,14 @@ export function ProfileView() {
     resolver,
   });
 
-  const [formMessage, setFormMessage] = React.useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = React.useState<string | null>(null);
+  const [formError, setFormError] = React.useState<unknown>(null);
+  const [saveSucceeded, setSaveSucceeded] = React.useState(false);
   const [imageFile, setImageFile] = React.useState<File | null>(null);
   const [resumeFile, setResumeFile] = React.useState<File | null>(null);
   const [removeImage, setRemoveImage] = React.useState(false);
   const [removeResume, setRemoveResume] = React.useState(false);
   const [imagePreview, setImagePreview] = React.useState<string | null>(null);
-  const [availability, setAvailability] = React.useState<Record<string, string>>({});
+  const [availability, setAvailability] = React.useState<Record<string, boolean>>({});
   const firstErrorRef = React.useRef<string | null>(null);
 
   const employmentType = form.watch('employmentType');
@@ -215,13 +230,11 @@ export function ProfileView() {
     const controller = new AbortController();
     const handle = window.setTimeout(() => {
       void (async () => {
-        const next: Record<string, string> = {};
+        const next: Record<string, boolean> = {};
         if (nationalId.trim().length > 0 && !form.getFieldState('nationalId').invalid) {
           try {
             const result = await checkProfileAvailability('nationalId', nationalId, controller.signal);
-            next.nationalId = result.available
-              ? t('profile.availabilityFree')
-              : t('profile.availabilityTaken');
+            next.nationalId = result.available;
           } catch {
             // Advisory only.
           }
@@ -229,9 +242,7 @@ export function ProfileView() {
         if (mobile.trim().length > 0 && !form.getFieldState('mobile').invalid) {
           try {
             const result = await checkProfileAvailability('mobile', mobile, controller.signal);
-            next.mobile = result.available
-              ? t('profile.availabilityFree')
-              : t('profile.availabilityTaken');
+            next.mobile = result.available;
           } catch {
             // Advisory only.
           }
@@ -245,41 +256,44 @@ export function ProfileView() {
       controller.abort();
       window.clearTimeout(handle);
     };
-  }, [form, t, nationalIdValue, mobileValue]);
+  }, [form, nationalIdValue, mobileValue]);
 
   function applyServerErrors(error: unknown) {
-    if (!(error instanceof ApiError) || typeof error.body !== 'object' || error.body === null) {
-      setFormMessage(t('profile.saveError'));
+    if (isDecisionNeededFailure(error)) {
+      setFormError(null);
       return;
     }
-    const body = error.body as { fieldErrors?: ProfileFieldError[]; message?: string };
-    if (body.fieldErrors && body.fieldErrors.length > 0) {
-      for (const fieldError of body.fieldErrors) {
+    if (!(error instanceof ApiError)) {
+      setFormError(error);
+      return;
+    }
+    if (error.fieldErrors.length > 0) {
+      for (const fieldError of error.fieldErrors) {
         const path = fieldError.path.replace(/\.(\d+)/g, '.$1') as keyof ProfileFormValues;
-        form.setError(path, { type: 'server', message: fieldError.message });
+        form.setError(path, { type: fieldError.code, message: fieldError.code });
       }
-      firstErrorRef.current = body.fieldErrors[0]?.path ?? null;
-      setFormMessage(null);
+      firstErrorRef.current = error.fieldErrors[0]?.path ?? null;
+      setFormError(null);
       return;
     }
-    setFormMessage(body.message || t('profile.saveError'));
+    setFormError(error);
   }
 
   async function onSubmit(values: ProfileFormValues) {
-    setFormMessage(null);
-    setSuccessMessage(null);
+    setFormError(null);
+    setSaveSucceeded(false);
     if (imageFile) {
       const extOk = PROFILE_IMAGE_EXTENSIONS.some((ext) =>
         imageFile.name.toLowerCase().endsWith(ext),
       );
       if (!extOk || imageFile.size > PROFILE_IMAGE_MAX_BYTES) {
-        form.setError('fullName', { message: PROFILE_MESSAGES.imageInvalid });
-        setFormMessage(PROFILE_MESSAGES.imageInvalid);
+        form.setError('fullName', { type: 'custom', message: PROFILE_MESSAGES.imageInvalid });
+        setFormError(new Error(PROFILE_MESSAGES.imageInvalid));
         return;
       }
     }
     if (resumeFile && (resumeFile.size > PROFILE_RESUME_MAX_BYTES || !resumeFile.name.toLowerCase().endsWith('.pdf'))) {
-      setFormMessage(PROFILE_MESSAGES.resumeInvalid);
+      setFormError(new Error(PROFILE_MESSAGES.resumeInvalid));
       return;
     }
 
@@ -317,8 +331,11 @@ export function ProfileView() {
       setResumeFile(null);
       setRemoveImage(false);
       setRemoveResume(false);
-      setSuccessMessage(t('profile.saveSuccess'));
+      setSaveSucceeded(true);
     } catch (error) {
+      if (isDecisionNeededFailure(error)) {
+        return;
+      }
       applyServerErrors(error);
       const first = firstErrorRef.current;
       if (first) {
@@ -332,10 +349,13 @@ export function ProfileView() {
     return <p className="text-sm text-muted-foreground">{t('common.loading')}</p>;
   }
 
-  if (profileQuery.isError || !profileQuery.data) {
+  if (profileQuery.isError && !profileQuery.data) {
     return (
       <ErrorState
-        title={t('profile.loadError')}
+        title={
+          profileQuery.error ? loadErrorTitle(profileQuery.error, t) : t('profile.loadError')
+        }
+        description={resolveErrorMessage(profileQuery.error, t)}
         action={
           <Button type="button" onClick={() => void profileQuery.refetch()}>
             {t('common.retry')}
@@ -345,11 +365,20 @@ export function ProfileView() {
     );
   }
 
+  if (!profileQuery.data) {
+    return <p className="text-sm text-muted-foreground">{t('common.loading')}</p>;
+  }
+
   const data = profileQuery.data;
   const errors = form.formState.errors;
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
+      {profileQuery.isError ? (
+        <p className="text-sm text-muted-foreground" role="status">
+          {t('errors.backgroundRefresh')}
+        </p>
+      ) : null}
       <PageHeader title={t('profile.title')} description={t('profile.description')} />
 
       {!data.profile ? (
@@ -398,7 +427,7 @@ export function ProfileView() {
                 aria-describedby={errors.fullName ? 'fullName-error' : undefined}
                 {...form.register('fullName')}
               />
-              <FieldMessage id="fullName-error" message={errors.fullName?.message} />
+              <FieldMessage id="fullName-error" error={errors.fullName} t={t} />
             </div>
 
             <div className="space-y-2">
@@ -416,9 +445,11 @@ export function ProfileView() {
               <p id="mobile-hint" className="text-xs text-muted-foreground">
                 {t('profile.profileMobileHint')} {t('profile.availabilityHint')}
               </p>
-              <FieldMessage id="mobile-error" message={errors.mobile?.message} />
-              {availability.mobile ? (
-                <p className="text-xs text-muted-foreground">{availability.mobile}</p>
+              <FieldMessage id="mobile-error" error={errors.mobile} t={t} />
+              {availability.mobile !== undefined ? (
+                <p className="text-xs text-muted-foreground">
+                  {availability.mobile ? t('profile.availabilityFree') : t('profile.availabilityTaken')}
+                </p>
               ) : null}
             </div>
 
@@ -436,9 +467,11 @@ export function ProfileView() {
               <p id="nationalId-hint" className="text-xs text-muted-foreground">
                 {t('profile.nationalIdHint')}
               </p>
-              <FieldMessage id="nationalId-error" message={errors.nationalId?.message} />
-              {availability.nationalId ? (
-                <p className="text-xs text-muted-foreground">{availability.nationalId}</p>
+              <FieldMessage id="nationalId-error" error={errors.nationalId} t={t} />
+              {availability.nationalId !== undefined ? (
+                <p className="text-xs text-muted-foreground">
+                  {availability.nationalId ? t('profile.availabilityFree') : t('profile.availabilityTaken')}
+                </p>
               ) : null}
             </div>
 
@@ -458,7 +491,7 @@ export function ProfileView() {
                 {t('profile.birthDateHint')}
                 {data.profile ? ` ${formatDate(`${data.profile.birthDate}T00:00:00.000Z`, locale)}` : ''}
               </p>
-              <FieldMessage id="birthDate-error" message={errors.birthDate?.message} />
+              <FieldMessage id="birthDate-error" error={errors.birthDate} t={t} />
             </div>
 
             <div className="space-y-2">
@@ -472,7 +505,7 @@ export function ProfileView() {
                 aria-describedby={errors.workExperience ? 'workExperience-error' : undefined}
                 {...form.register('workExperience')}
               />
-              <FieldMessage id="workExperience-error" message={errors.workExperience?.message} />
+              <FieldMessage id="workExperience-error" error={errors.workExperience} t={t} />
             </div>
 
             <div className="space-y-2">
@@ -496,7 +529,7 @@ export function ProfileView() {
                   ))}
                 </SelectContent>
               </Select>
-              <FieldMessage id="employmentType-error" message={errors.employmentType?.message} />
+              <FieldMessage id="employmentType-error" error={errors.employmentType} t={t} />
             </div>
 
             {!companyForbidden ? (
@@ -511,7 +544,7 @@ export function ProfileView() {
                   aria-describedby={errors.companyName ? 'companyName-error' : undefined}
                   {...form.register('companyName')}
                 />
-                <FieldMessage id="companyName-error" message={errors.companyName?.message} />
+                <FieldMessage id="companyName-error" error={errors.companyName} t={t} />
               </div>
             ) : null}
 
@@ -520,7 +553,7 @@ export function ProfileView() {
                 {t('profile.address')} ({t('profile.optional')})
               </Label>
               <Textarea id="address" {...form.register('address')} />
-              <FieldMessage id="address-error" message={errors.address?.message} />
+              <FieldMessage id="address-error" error={errors.address} t={t} />
             </div>
 
             <div className="space-y-2">
@@ -528,7 +561,7 @@ export function ProfileView() {
                 {t('profile.website')} ({t('profile.optional')})
               </Label>
               <Input id="website" inputMode="url" {...form.register('website')} />
-              <FieldMessage id="website-error" message={errors.website?.message} />
+              <FieldMessage id="website-error" error={errors.website} t={t} />
             </div>
 
             <div className="space-y-2">
@@ -557,11 +590,12 @@ export function ProfileView() {
                   </Button>
                   <FieldMessage
                     id={`skills-${index}-error`}
-                    message={errors.skills?.[index]?.message}
+                    error={errors.skills?.[index]}
+                    t={t}
                   />
                 </div>
               ))}
-              <FieldMessage id="skills-error" message={errors.skills?.message} />
+              <FieldMessage id="skills-error" error={errors.skills} t={t} />
               {skills.length < PROFILE_SKILLS_MAX_COUNT ? (
                 <Button
                   type="button"
@@ -584,7 +618,7 @@ export function ProfileView() {
                   max: PROFILE_BIOGRAPHY_MAX,
                 })}
               </p>
-              <FieldMessage id="biography-error" message={errors.biography?.message} />
+              <FieldMessage id="biography-error" error={errors.biography} t={t} />
             </div>
 
             <div className="space-y-2">
@@ -675,20 +709,24 @@ export function ProfileView() {
                     {t('profile.terms')} ({t('profile.required')})
                   </span>
                 </label>
-                <FieldMessage id="termsAcceptance-error" message={errors.termsAcceptance?.message} />
+                <FieldMessage id="termsAcceptance-error" error={errors.termsAcceptance} t={t} />
               </div>
             ) : null}
           </CardContent>
         </Card>
 
-        {formMessage ? (
+        {formError ? (
           <p className="text-sm text-destructive" role="alert">
-            {formMessage}
+            {formError instanceof Error && formError.message === PROFILE_MESSAGES.imageInvalid
+              ? t('profile.validation.imageInvalid')
+              : formError instanceof Error && formError.message === PROFILE_MESSAGES.resumeInvalid
+                ? t('profile.validation.resumeInvalid')
+                : resolveErrorMessage(formError, t, 'profile.saveError')}
           </p>
         ) : null}
-        {successMessage ? (
+        {saveSucceeded ? (
           <p className="text-sm text-foreground" role="status">
-            {successMessage}
+            {t('profile.saveSuccess')}
           </p>
         ) : null}
 

@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import { projectNotFoundException } from '../errors/domain-errors';
 import type { CreateProjectInput, ProjectSummary, UpdateProjectInput } from '@devlab/contracts';
 import { toPublicUser } from '../auth/user-mapper';
 import { MembershipService } from '../membership/membership.service';
@@ -62,7 +63,7 @@ export class ProjectsService {
     await this.memberships.assertMember(userId, projectId);
     const project = await this.prisma.project.findUnique({ where: { id: projectId } });
     if (!project) {
-      throw new NotFoundException('Project not found');
+      throw projectNotFoundException();
     }
     return project;
   }

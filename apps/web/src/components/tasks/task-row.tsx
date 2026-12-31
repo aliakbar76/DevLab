@@ -65,7 +65,7 @@ export function TaskRow({
             }}
             disabled={pending}
           >
-            <SelectTrigger className="w-36">
+            <SelectTrigger className="w-36" aria-label={t('common.status')}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -83,7 +83,7 @@ export function TaskRow({
             }}
             disabled={pending}
           >
-            <SelectTrigger className="w-40">
+            <SelectTrigger className="w-40" aria-label={t('common.assignee')}>
               <SelectValue placeholder={t('common.unassigned')} />
             </SelectTrigger>
             <SelectContent>

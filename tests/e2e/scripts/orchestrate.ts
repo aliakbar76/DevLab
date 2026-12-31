@@ -85,9 +85,23 @@ function evidencePaths(label: string) {
 
 async function buildForProdSmoke() {
   console.log('[e2e] Building API, Web, and Admin for prod-smoke…');
-  await runCapture('pnpm', ['--filter', '@devlab/api', 'build'], REPO_ROOT);
-  await runCapture('pnpm', ['--filter', '@devlab/web', 'build'], REPO_ROOT);
-  await runCapture('pnpm', ['--filter', '@devlab/admin', 'build'], REPO_ROOT);
+  await runCapture(
+    'pnpm',
+    ['exec', 'nest', 'build', '--config', 'nest-cli.e2e.json'],
+    path.join(REPO_ROOT, 'apps/api'),
+  );
+  const previousDistDir = process.env.NEXT_DIST_DIR;
+  process.env.NEXT_DIST_DIR = '.next-e2e';
+  try {
+    await runCapture('pnpm', ['--filter', '@devlab/web', 'build'], REPO_ROOT);
+    await runCapture('pnpm', ['--filter', '@devlab/admin', 'build'], REPO_ROOT);
+  } finally {
+    if (previousDistDir === undefined) {
+      delete process.env.NEXT_DIST_DIR;
+    } else {
+      process.env.NEXT_DIST_DIR = previousDistDir;
+    }
+  }
 }
 
 function runCapture(command: string, args: string[], cwd: string) {

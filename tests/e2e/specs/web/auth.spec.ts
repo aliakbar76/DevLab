@@ -27,7 +27,7 @@ test.describe('Web authentication @web', () => {
       await expect(page.getByRole('heading', { name: /sign in/i })).toBeVisible();
       await page.getByRole('button', { name: /sign in/i }).click();
       await expect(page.locator('#auth-identifier')).toBeVisible();
-      await expect(page.getByText(/invalid|required|at least|string must/i).first()).toBeVisible();
+      await expect(page.getByText(/invalid|required|too short|too long/i).first()).toBeVisible();
     } finally {
       await context.close();
     }

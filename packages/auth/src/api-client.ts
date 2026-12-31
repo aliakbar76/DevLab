@@ -1,11 +1,19 @@
 import { CSRF_HEADER } from '@devlab/contracts';
 import {
   ApiError,
+  DEFAULT_API_TIMEOUT_MS,
+  NetworkError,
+  RequestAbortedError,
+  TimeoutError,
+  UnexpectedResponseError,
+  isAbortError,
   isRateLimitError,
+  isTemporaryAuthFailure,
   isTransientApiError,
   retryAfterOf,
   toApiError,
 } from './api-error';
+import { composeAbortSignals, readResponseBody } from './http-body';
 import { useRateLimitStore } from './rate-limit-store';
 import {
   getInFlightRefresh,
@@ -23,7 +31,7 @@ import {
 
 export { ApiError };
 
-type RequestOptions = {
+export type RequestOptions = {
   method?: string;
   body?: unknown;
   accessToken?: string | null;
@@ -39,10 +47,23 @@ type RequestOptions = {
   parseAs?: 'json' | 'blob';
   /** Abort the in-flight request, including after a token refresh retry. */
   signal?: AbortSignal;
+  /** Override the default request timeout. */
+  timeoutMs?: number;
 };
 
 function resolveApiUrl(): string {
   return process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3500';
+}
+
+function classifyFetchFailure(
+  error: unknown,
+  timedOut: boolean,
+  timeoutMs: number,
+  callerAborted: boolean,
+): Error {
+  if (timedOut) return new TimeoutError(timeoutMs);
+  if (callerAborted || isAbortError(error)) return new RequestAbortedError();
+  return new NetworkError('Network request failed', error);
 }
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -65,22 +86,26 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     }
   }
 
-  const response = await fetch(`${resolveApiUrl()}${path}`, {
-    method: options.method ?? 'GET',
-    headers,
-    body: hasBody ? (isFormData ? (options.body as FormData) : JSON.stringify(options.body)) : undefined,
-    credentials: 'include',
-    signal: options.signal,
-  });
+  const timeoutMs = options.timeoutMs ?? DEFAULT_API_TIMEOUT_MS;
+  const abort = composeAbortSignals(options.signal, timeoutMs);
+
+  let response: Response;
+  try {
+    response = await fetch(`${resolveApiUrl()}${path}`, {
+      method: options.method ?? 'GET',
+      headers,
+      body: hasBody ? (isFormData ? (options.body as FormData) : JSON.stringify(options.body)) : undefined,
+      credentials: 'include',
+      signal: abort.signal,
+    });
+  } catch (error) {
+    throw classifyFetchFailure(error, abort.didTimeout(), timeoutMs, Boolean(options.signal?.aborted));
+  } finally {
+    abort.cleanup();
+  }
 
   if (!response.ok) {
-    let body: unknown;
-    try {
-      body = await response.json();
-    } catch {
-      body = undefined;
-    }
-
+    const body = await readResponseBody(response);
     const error = toApiError(response, body);
     if (isRateLimitError(error) && !options.handlesRateLimit) {
       useRateLimitStore.getState().show(retryAfterOf(error));
@@ -107,13 +132,15 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
           _retried: true,
         });
       } catch (refreshError) {
-        if (isTransientApiError(refreshError)) {
-          useRateLimitStore
-            .getState()
-            .show(
-              retryAfterOf(refreshError),
-              isRateLimitError(refreshError) ? 'limited' : 'unavailable',
-            );
+        if (isTransientApiError(refreshError) || isTemporaryAuthFailure(refreshError)) {
+          if (isTransientApiError(refreshError)) {
+            useRateLimitStore
+              .getState()
+              .show(
+                retryAfterOf(refreshError),
+                isRateLimitError(refreshError) ? 'limited' : 'unavailable',
+              );
+          }
           throw refreshError;
         }
         notifyTerminalAuthFailure();
@@ -141,5 +168,20 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     return (await response.blob()) as T;
   }
 
-  return (await response.json()) as T;
+  const body = await readResponseBody(response);
+  if (body === undefined) {
+    throw new UnexpectedResponseError(
+      'Empty success response',
+      response.status,
+      response.headers.get('X-Request-Id') ?? undefined,
+    );
+  }
+  if (typeof body === 'string') {
+    throw new UnexpectedResponseError(
+      'Unexpected success response',
+      response.status,
+      response.headers.get('X-Request-Id') ?? undefined,
+    );
+  }
+  return body as T;
 }

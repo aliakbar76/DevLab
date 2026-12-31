@@ -33,7 +33,7 @@ test.describe('Admin localization @admin', () => {
         .locator('#auth-password')
         .fill(process.env.DEV_SEED_PASSWORD ?? 'DevlabSeedPass1!');
       await page.getByRole('button', { name: /ورود|sign in/i }).click();
-      await page.waitForURL((url) => !url.pathname.endsWith('/login'));
+      await expect(page.getByRole('heading', { name: 'داشبورد' })).toBeVisible({ timeout: 30_000 });
       await expect(page.locator('html')).toHaveAttribute('lang', 'fa');
       await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
       await expect(page.getByRole('heading', { name: 'داشبورد' })).toBeVisible();

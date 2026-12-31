@@ -7,7 +7,13 @@ import {
   type RegisterRequest,
 } from '@devlab/contracts';
 import { apiRequest } from './api-client';
-import { isRateLimitError, isTransientApiError, retryAfterOf } from './api-error';
+import {
+  ApiError,
+  isRateLimitError,
+  isTemporaryAuthFailure,
+  isTransientApiError,
+  retryAfterOf,
+} from './api-error';
 import { publishAuthEvent } from './auth-channel';
 import { useRateLimitStore } from './rate-limit-store';
 import {
@@ -143,7 +149,7 @@ async function runBootstrap(): Promise<boolean> {
       skipRefresh: true,
       handlesRateLimit: true,
     }).catch((error: unknown) => {
-      if (isTransientApiError(error)) {
+      if (error instanceof ApiError && isTransientApiError(error)) {
         startRefreshCooldown(error);
       }
       throw error;
@@ -157,10 +163,14 @@ async function runBootstrap(): Promise<boolean> {
     await refreshAccessToken();
     return true;
   } catch (error) {
-    if (isTransientApiError(error)) {
+    if (isTemporaryAuthFailure(error)) {
       useAuthStore
         .getState()
-        .deferBootstrap(retryAfterOf(error), isRateLimitError(error) ? 'limited' : 'unavailable');
+        .deferBootstrap(
+          retryAfterOf(error),
+          isRateLimitError(error) ? 'limited' : 'unavailable',
+          error,
+        );
       return false;
     }
     useAuthStore.getState().clearAuthentication();

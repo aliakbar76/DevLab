@@ -21,7 +21,7 @@ export const nextConfig = [
     },
   },
   {
-    ignores: ['next-env.d.ts', '.next/**'],
+    ignores: ['next-env.d.ts', '.next/**', '.next-e2e/**'],
   },
 ];
 

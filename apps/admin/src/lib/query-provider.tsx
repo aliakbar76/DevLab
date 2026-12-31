@@ -1,17 +1,27 @@
 'use client';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { RateLimitLabelsProvider, setAuthFailureHandler, shouldRetryQuery } from '@devlab/auth';
+import {
+  ErrorPresentationProvider,
+  RateLimitLabelsProvider,
+  queryRetryDelay,
+  setAuthFailureHandler,
+  shouldRetryQuery,
+} from '@devlab/auth';
 import * as React from 'react';
 import { useLocale } from '@/lib/locale';
 
 export function QueryProvider({ children }: { children: React.ReactNode }) {
-  const { messages } = useLocale();
+  const { messages, t } = useLocale();
   const [client] = React.useState(
     () =>
       new QueryClient({
         defaultOptions: {
-          queries: { retry: shouldRetryQuery },
+          queries: {
+            retry: shouldRetryQuery,
+            retryDelay: queryRetryDelay,
+          },
+          mutations: { retry: false },
         },
       }),
   );
@@ -25,7 +35,27 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={client}>
-      <RateLimitLabelsProvider labels={messages.rateLimit}>{children}</RateLimitLabelsProvider>
+      <RateLimitLabelsProvider labels={messages.rateLimit}>
+        <ErrorPresentationProvider
+          t={t}
+          labels={{
+            offline: t('errors.offline'),
+            modalTitle: t('errors.modalTitle'),
+            modalClose: t('errors.modalClose'),
+            modalCancel: t('errors.modalCancel'),
+            modalRetry: t('errors.modalRetry'),
+            retrying: t('common.working'),
+            requestId: t('errors.requestId'),
+            copyRequestId: t('errors.copyRequestId'),
+            copied: t('errors.copied'),
+            errorCode: t('errors.errorCode'),
+            countdown: t('rateLimit.countdown'),
+            ready: t('rateLimit.ready'),
+          }}
+        >
+          {children}
+        </ErrorPresentationProvider>
+      </RateLimitLabelsProvider>
     </QueryClientProvider>
   );
 }

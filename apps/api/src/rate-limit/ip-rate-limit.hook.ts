@@ -45,7 +45,7 @@ export class IpRateLimitHook {
         );
       } catch (error) {
         if (isRateLimitHttpException(error)) {
-          return sendRateLimitError(reply, error);
+          return sendRateLimitError(reply, error, request);
         }
         throw error;
       }

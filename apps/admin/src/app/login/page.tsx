@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { LoginForm, resolveSafeNextPath, useAuthStore } from '@devlab/auth';
-import { LanguageSwitcher, ThemeSwitcher } from '@devlab/ui';
+import { LanguageSwitcher, PageLoader, ThemeSwitcher } from '@devlab/ui';
 import { useLocale } from '@/lib/locale';
 
 function AdminLoginContent() {
@@ -23,7 +23,7 @@ function AdminLoginContent() {
   }, [nextPath, router, shouldRedirect]);
 
   if (status === 'initializing' || shouldRedirect) {
-    return null;
+    return <PageLoader label={t('common.loading')} hint={t('common.loadingHint')} />;
   }
 
   return (
@@ -64,6 +64,7 @@ function AdminLoginContent() {
           invalidCredentials: t('auth.invalidCredentials'),
           genericError: t('errors.generic'),
         }}
+        t={t}
         onSuccess={() => {
           const current = useAuthStore.getState().user;
           if (!current?.isAdmin) {

@@ -9,6 +9,7 @@ import {
   PageLoader,
   StatusBadge,
 } from '@devlab/ui';
+import { loadErrorTitle, resolveErrorMessage } from '@devlab/auth';
 import { useAdminProjects, useAdminTasks, useAdminUsers } from '@/hooks/use-admin-api';
 import { useLocale } from '@/lib/locale';
 import { STATUS_LABEL_PATH } from '@/lib/status';
@@ -25,10 +26,10 @@ export function TasksView() {
   return (
     <div className="space-y-6">
       <PageHeader title={t('tasks.title')} description={t('tasks.adminDescription')} />
-      {tasksQuery.isError ? (
+      {tasksQuery.isError && !tasks ? (
         <ErrorState
-          title={t('errors.loadFailed')}
-          description={tasksQuery.error instanceof Error ? tasksQuery.error.message : t('errors.generic')}
+          title={loadErrorTitle(tasksQuery.error, t)}
+          description={resolveErrorMessage(tasksQuery.error, t)}
           action={
             <Button type="button" variant="outline" onClick={() => void tasksQuery.refetch()}>
               {t('common.retry')}
@@ -38,6 +39,17 @@ export function TasksView() {
       ) : !tasks ? (
         <PageLoader label={t('common.loading')} hint={t('common.loadingHint')} />
       ) : (
+        <>
+        {tasksQuery.isError ? (
+          <p className="text-sm text-muted-foreground" role="status">
+            {t('errors.backgroundRefresh')}
+          </p>
+        ) : null}
+        {usersQuery.isError || projectsQuery.isError ? (
+          <p className="text-sm text-destructive" role="alert">
+            {t('errors.loadFailed')}
+          </p>
+        ) : null}
         <div className="overflow-x-auto rounded-lg border border-border bg-card">
           <table className="w-full text-start text-sm">
             <thead className="border-b border-border bg-muted/40 text-muted-foreground">
@@ -92,6 +104,7 @@ export function TasksView() {
             </tbody>
           </table>
         </div>
+        </>
       )}
     </div>
   );

@@ -1,9 +1,19 @@
 import cookie from '@fastify/cookie';
 import multipart from '@fastify/multipart';
-import { PROFILE_MULTIPART_MAX_BYTES, PROFILE_MULTIPART_MAX_FILES, PROFILE_MULTIPART_MAX_FIELDS, PROFILE_MULTIPART_MAX_PARTS, PROFILE_RESUME_MAX_BYTES } from '@devlab/contracts';
+import {
+  PROFILE_MULTIPART_MAX_BYTES,
+  PROFILE_MULTIPART_MAX_FILES,
+  PROFILE_MULTIPART_MAX_FIELDS,
+  PROFILE_MULTIPART_MAX_PARTS,
+  PROFILE_RESUME_MAX_BYTES,
+  REQUEST_ID_HEADER,
+} from '@devlab/contracts';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import type { IncomingMessage } from 'node:http';
 import type { FastifyRequest } from 'fastify';
 import type { EnvConfig } from './config/env';
+import { registerFastifyErrorHandler } from './errors/fastify-error.hook';
+import { resolveRequestId } from './errors/request-id';
 import { IpRateLimitHook } from './rate-limit/ip-rate-limit.hook';
 
 export function createFastifyAdapter(env: EnvConfig, options: { logger: boolean }) {
@@ -11,6 +21,9 @@ export function createFastifyAdapter(env: EnvConfig, options: { logger: boolean 
     logger: options.logger,
     trustProxy: env.trustedProxies.length > 0 ? env.trustedProxies : false,
     bodyLimit: PROFILE_MULTIPART_MAX_BYTES,
+    genReqId: (request: IncomingMessage) => resolveRequestId(request),
+    requestIdHeader: false,
+    allowErrorHandlerOverride: true,
   });
 }
 
@@ -50,8 +63,8 @@ export async function configureApp(app: NestFastifyApplication, env: EnvConfig):
     },
     credentials: true,
     methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token'],
-    exposedHeaders: ['Retry-After'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token', REQUEST_ID_HEADER],
+    exposedHeaders: ['Retry-After', REQUEST_ID_HEADER],
   };
   const deferredOptions = { ...corsOptions, preflight: false };
 
@@ -69,7 +82,20 @@ export async function configureApp(app: NestFastifyApplication, env: EnvConfig):
   fastify.addHook('onRequest', async (request, reply) => {
     const origin = request.headers.origin;
     if (isMalformedPreflight(request) && (!origin || allowedOrigins.has(origin))) {
-      return reply.status(400).type('text/plain').send('Invalid Preflight Request');
+      return reply
+        .status(400)
+        .header(REQUEST_ID_HEADER, String(request.id))
+        .type('text/plain')
+        .send('Invalid Preflight Request');
     }
+  });
+  fastify.addHook('onSend', async (request, reply, payload) => {
+    if (!reply.hasHeader(REQUEST_ID_HEADER)) {
+      reply.header(REQUEST_ID_HEADER, String(request.id));
+    }
+    return payload;
+  });
+  fastify.addHook('onReady', async () => {
+    registerFastifyErrorHandler(fastify);
   });
 }

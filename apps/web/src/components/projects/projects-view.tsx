@@ -20,7 +20,7 @@ import {
 } from '@devlab/ui';
 import { CreateProjectDialog } from '@/components/projects/create-project-dialog';
 import { useProjects } from '@/hooks/use-api';
-import { errorMessage } from '@/lib/field-error';
+import { loadErrorTitle, resolveErrorMessage } from '@devlab/auth';
 import { useLocale } from '@/lib/locale';
 import { percentComplete } from '@/lib/progress';
 
@@ -44,10 +44,10 @@ export function ProjectsView() {
       />
       <CreateProjectDialog open={open} onOpenChange={setOpen} />
 
-      {projectsQuery.isError ? (
+      {projectsQuery.isError && !projects ? (
         <ErrorState
-          title={t('errors.loadFailed')}
-          description={errorMessage(projectsQuery.error, t('errors.generic'))}
+          title={loadErrorTitle(projectsQuery.error, t)}
+          description={resolveErrorMessage(projectsQuery.error, t)}
           action={
             <Button type="button" variant="outline" onClick={() => void projectsQuery.refetch()}>
               {t('common.retry')}
@@ -68,6 +68,12 @@ export function ProjectsView() {
           }
         />
       ) : (
+        <>
+        {projectsQuery.isError ? (
+          <p className="text-sm text-muted-foreground" role="status">
+            {t('errors.backgroundRefresh')}
+          </p>
+        ) : null}
         <div className="grid gap-4 sm:grid-cols-2">
           {projects.map((project) => (
             <Link key={project.id} href={`/projects/${project.id}`} className="block rounded-lg">
@@ -96,6 +102,7 @@ export function ProjectsView() {
             </Link>
           ))}
         </div>
+        </>
       )}
     </div>
   );

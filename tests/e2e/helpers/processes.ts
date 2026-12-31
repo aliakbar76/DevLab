@@ -71,10 +71,10 @@ export async function startApi(env: E2eEnvironment, mode: 'dev' | 'prod-smoke'):
   };
 
   if (mode === 'prod-smoke') {
-    return spawnManaged('api', 'node', ['dist/main.js'], { cwd: apiDir, env: childEnv });
+    return spawnManaged('api', 'node', ['dist-e2e/main.js'], { cwd: apiDir, env: childEnv });
   }
 
-  return spawnManaged('api', 'pnpm', ['exec', 'nest', 'start'], {
+  return spawnManaged('api', 'pnpm', ['exec', 'nest', 'start', '--config', 'nest-cli.e2e.json'], {
     cwd: apiDir,
     env: childEnv,
   });
@@ -86,6 +86,7 @@ export async function startWeb(env: E2eEnvironment, mode: 'dev' | 'prod-smoke'):
     ...process.env,
     PORT: String(env.WEB_PORT),
     NEXT_PUBLIC_API_URL: env.NEXT_PUBLIC_API_URL,
+    NEXT_DIST_DIR: '.next-e2e',
     E2E_ENV_MARKER: env.E2E_ENV_MARKER,
   };
 
@@ -108,6 +109,7 @@ export async function startAdmin(env: E2eEnvironment, mode: 'dev' | 'prod-smoke'
     ...process.env,
     PORT: String(env.ADMIN_PORT),
     NEXT_PUBLIC_API_URL: env.NEXT_PUBLIC_API_URL,
+    NEXT_DIST_DIR: '.next-e2e',
     E2E_ENV_MARKER: env.E2E_ENV_MARKER,
   };
 

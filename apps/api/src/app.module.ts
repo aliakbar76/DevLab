@@ -6,6 +6,7 @@ import { AdminGuard } from './auth/admin.guard';
 import { AuthModule } from './auth/auth.module';
 import { JwtAuthGuard } from './auth/jwt-auth.guard';
 import { DashboardModule } from './dashboard/dashboard.module';
+import { ErrorsModule } from './errors/errors.module';
 import { HealthModule } from './health/health.module';
 import { IdentityModule } from './identity/identity.module';
 import { MembershipModule } from './membership/membership.module';
@@ -23,6 +24,7 @@ import { UsersModule } from './users/users.module';
     PrismaModule,
     RedisModule,
     RateLimitModule,
+    ErrorsModule,
     AuthModule,
     IdentityModule,
     MembershipModule,

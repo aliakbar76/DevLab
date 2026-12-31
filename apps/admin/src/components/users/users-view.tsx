@@ -1,6 +1,7 @@
 'use client';
 
 import { Avatar, Button, EmptyState, ErrorState, PageHeader, PageLoader } from '@devlab/ui';
+import { loadErrorTitle, resolveErrorMessage } from '@devlab/auth';
 import { useAdminUsers } from '@/hooks/use-admin-api';
 import { useLocale } from '@/lib/locale';
 
@@ -12,10 +13,10 @@ export function UsersView() {
   return (
     <div className="space-y-6">
       <PageHeader title={t('users.title')} description={t('users.description')} />
-      {usersQuery.isError ? (
+      {usersQuery.isError && !users ? (
         <ErrorState
-          title={t('errors.loadFailed')}
-          description={usersQuery.error instanceof Error ? usersQuery.error.message : t('errors.generic')}
+          title={loadErrorTitle(usersQuery.error, t)}
+          description={resolveErrorMessage(usersQuery.error, t)}
           action={
             <Button type="button" variant="outline" onClick={() => void usersQuery.refetch()}>
               {t('common.retry')}
@@ -27,6 +28,12 @@ export function UsersView() {
       ) : users.length === 0 ? (
         <EmptyState title={t('users.emptyTitle')} description={t('users.emptyDescription')} />
       ) : (
+        <>
+        {usersQuery.isError ? (
+          <p className="text-sm text-muted-foreground" role="status">
+            {t('errors.backgroundRefresh')}
+          </p>
+        ) : null}
         <div className="overflow-x-auto rounded-lg border border-border bg-card">
           <table className="w-full text-start text-sm">
             <thead className="border-b border-border bg-muted/40 text-muted-foreground">
@@ -54,6 +61,7 @@ export function UsersView() {
             </tbody>
           </table>
         </div>
+        </>
       )}
     </div>
   );

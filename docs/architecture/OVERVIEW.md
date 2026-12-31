@@ -82,6 +82,10 @@ Frontends use `@devlab/auth` `apiRequest` (credentials + single-flight refresh) 
 
 The API enforces IP, user, identifier, account, and session quotas with a Redis-backed Sliding Window Log. See [RATE_LIMITING.md](./RATE_LIMITING.md).
 
+## Error handling
+
+API errors share a typed envelope with stable codes and `requestId`. Clients map codes to i18n and choose field, page, toast, or modal presentation. See [ERROR_HANDLING.md](./ERROR_HANDLING.md).
+
 ## Extensibility without premature features
 
 The baseline leaves hooks for future episodes (auth, indexing, caching, queues, observability) but does not stub those systems. Prefer deleting or replacing the demo identity adapter over accumulating unused abstractions.

@@ -1,8 +1,17 @@
 'use client';
 
 import * as React from 'react';
-import { Button } from '@devlab/ui';
+import { Button, SmartErrorModal } from '@devlab/ui';
 import { isRateLimitError, retryAfterOf, setRateLimitMessages } from './api-error';
+import {
+  errorCodeOf,
+  isBrowserOffline,
+  isDevelopmentErrorDetail,
+  requestIdOf,
+  resolveBootstrapModalCopy,
+} from './error-messages';
+import { useErrorPresentation } from './error-presentation';
+import { useCountdown } from './rate-limit-countdown';
 import { useRateLimitStore } from './rate-limit-store';
 
 export type RateLimitLabels = {
@@ -41,22 +50,7 @@ export function useRateLimitLabels(): RateLimitLabels {
   return labels;
 }
 
-function secondsUntil(until: number | null): number {
-  return until === null ? 0 : Math.max(0, Math.ceil((until - Date.now()) / 1000));
-}
-
-export function useCountdown(until: number | null): number {
-  const [, tick] = React.useReducer((value: number) => value + 1, 0);
-  React.useEffect(() => {
-    if (until === null || until <= Date.now()) return;
-    const timer = setInterval(() => {
-      tick();
-      if (Date.now() >= until) clearInterval(timer);
-    }, 250);
-    return () => clearInterval(timer);
-  }, [until]);
-  return secondsUntil(until);
-}
+export { useCountdown } from './rate-limit-countdown';
 
 /** Tracks a local cooldown started by an HTTP 429 response. */
 export function useRateLimitCooldown() {
@@ -103,6 +97,9 @@ export function RateLimitBanner() {
   }, [clear, notice, remaining]);
 
   if (!notice || remaining === 0) return null;
+  if (notice.kind === 'unavailable') {
+    return <UnavailableRateLimitModal until={notice.until} remaining={remaining} onDismiss={clear} />;
+  }
   return (
     <div className="fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-md items-start justify-between gap-3 rounded-md border border-border bg-background p-4 shadow-lg">
       <RateLimitNotice until={notice.until} kind={notice.kind} />
@@ -113,26 +110,106 @@ export function RateLimitBanner() {
   );
 }
 
+function UnavailableRateLimitModal({
+  remaining,
+  onDismiss,
+}: {
+  until: number;
+  remaining: number;
+  onDismiss: () => void;
+}) {
+  const rateLimit = useRateLimitLabels();
+  const { t, labels } = useErrorPresentation();
+  const copy = resolveBootstrapModalCopy(null, 'unavailable', t);
+  return (
+    <SmartErrorModal
+      open
+      kind={copy.kind}
+      title={copy.title}
+      description={
+        remaining > 0 ? rateLimit.countdown.replace('{seconds}', String(remaining)) : rateLimit.ready
+      }
+      detailSeconds={remaining}
+      closeLabel={labels.modalClose}
+      cancelLabel={labels.modalCancel}
+      retryable={false}
+      onOpenChange={(open) => {
+        if (!open) onDismiss();
+      }}
+    />
+  );
+}
+
 export function BootstrapRecovery({
   until,
   kind,
+  error,
   onRetry,
 }: {
   until: number;
   kind: 'limited' | 'unavailable';
-  onRetry: () => void;
+  error: unknown;
+  onRetry: () => Promise<void> | void;
 }) {
-  const labels = useRateLimitLabels();
+  const rateLimit = useRateLimitLabels();
+  const { t, labels } = useErrorPresentation();
   const remaining = useCountdown(until);
+  const [pending, setPending] = React.useState(false);
+  const [offline, setOffline] = React.useState(false);
+  const copy = resolveBootstrapModalCopy(error, kind, t, offline);
+  const waitsForCooldown = copy.kind === 'limited' || copy.kind === 'unavailable';
+  const waiting = waitsForCooldown && remaining > 0;
+  const requestId = requestIdOf(error);
+  const errorCode = isDevelopmentErrorDetail() ? errorCodeOf(error) : undefined;
+
+  React.useEffect(() => {
+    const sync = () => setOffline(isBrowserOffline());
+    sync();
+    window.addEventListener('offline', sync);
+    window.addEventListener('online', sync);
+    return () => {
+      window.removeEventListener('offline', sync);
+      window.removeEventListener('online', sync);
+    };
+  }, []);
+
+  async function retry() {
+    if (pending || waiting) return;
+    setPending(true);
+    try {
+      await onRetry();
+    } finally {
+      setPending(false);
+    }
+  }
+
   return (
-    <main
-      data-testid="auth-recovery"
-      className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center gap-4 px-4"
-    >
-      <RateLimitNotice until={until} kind={kind} />
-      <Button type="button" disabled={remaining > 0} onClick={onRetry}>
-        {labels.retry}
-      </Button>
-    </main>
+    <SmartErrorModal
+      open
+      kind={copy.kind}
+      title={copy.title}
+      description={
+        waitsForCooldown
+          ? waiting
+            ? rateLimit.countdown.replace('{seconds}', String(remaining))
+            : rateLimit.ready
+          : copy.description
+      }
+      detailSeconds={waitsForCooldown ? remaining : undefined}
+      closeLabel={labels.modalClose}
+      retryLabel={labels.modalRetry}
+      retryingLabel={labels.retrying}
+      requestId={requestId}
+      requestIdLabel={labels.requestId}
+      copyRequestIdLabel={labels.copyRequestId}
+      copiedLabel={labels.copied}
+      errorCode={errorCode}
+      errorCodeLabel={labels.errorCode}
+      retryable
+      retryDisabled={waiting}
+      pending={pending}
+      onRetry={() => void retry()}
+      onOpenChange={() => undefined}
+    />
   );
 }

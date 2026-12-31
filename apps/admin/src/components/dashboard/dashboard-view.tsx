@@ -17,6 +17,7 @@ import {
   StatusBadge,
   TASK_STATUSES,
 } from '@devlab/ui';
+import { loadErrorTitle, resolveErrorMessage } from '@devlab/auth';
 import { useAdminStats } from '@/hooks/use-admin-api';
 import { useLocale } from '@/lib/locale';
 import { STATUS_LABEL_PATH } from '@/lib/status';
@@ -31,12 +32,10 @@ export function DashboardView() {
     <div className="space-y-8">
       <PageHeader title={t('admin.title')} description={t('admin.disclaimer')} />
 
-      {statsQuery.isError ? (
+      {statsQuery.isError && !stats ? (
         <ErrorState
-          title={t('errors.loadFailed')}
-          description={
-            statsQuery.error instanceof Error ? statsQuery.error.message : t('errors.generic')
-          }
+          title={loadErrorTitle(statsQuery.error, t)}
+          description={resolveErrorMessage(statsQuery.error, t)}
           action={
             <Button type="button" variant="outline" onClick={() => void statsQuery.refetch()}>
               {t('common.retry')}
@@ -47,6 +46,11 @@ export function DashboardView() {
         <PageLoader label={t('common.loading')} hint={t('common.loadingHint')} />
       ) : (
         <>
+          {statsQuery.isError ? (
+            <p className="text-sm text-muted-foreground" role="status">
+              {t('errors.backgroundRefresh')}
+            </p>
+          ) : null}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Card>
               <CardContent>

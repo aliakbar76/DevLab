@@ -1,6 +1,9 @@
 @import 'tailwindcss';
 @import '@devlab/ui/globals.css';
 
+/* Workspace packages linked through node_modules are skipped by Tailwind auto-detection. */
+@source "../../../../packages/auth/src";
+
 /* Unlayered so it wins over the sidebar's flex utility below the md breakpoint. */
 @media (width < 48rem) {
   [data-slot='app-sidebar'] {

@@ -35,6 +35,13 @@
   --color-status-todo: hsl(var(--status-todo));
   --color-status-progress: hsl(var(--status-progress));
   --color-status-done: hsl(var(--status-done));
+  --color-error-modal: hsl(var(--error-modal));
+  --color-error-modal-foreground: hsl(var(--error-modal-foreground));
+  --color-error-modal-muted: hsl(var(--error-modal-muted));
+  --color-error-modal-border: hsl(var(--error-modal-border));
+  --color-error-modal-icon: hsl(var(--error-modal-icon));
+  --color-error-modal-action: hsl(var(--error-modal-action));
+  --color-error-modal-action-foreground: hsl(var(--error-modal-action-foreground));
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -100,6 +107,13 @@
   --status-progress: 28 74% 38%;
   --status-done: 164 46% 28%;
   --surface-glow: 187 36% 42%;
+  --error-modal: 220 32% 9%;
+  --error-modal-foreground: 210 30% 97%;
+  --error-modal-muted: 214 14% 74%;
+  --error-modal-border: 218 18% 22%;
+  --error-modal-icon: 28 92% 58%;
+  --error-modal-action: 0 0% 98%;
+  --error-modal-action-foreground: 220 32% 12%;
 
   --text-page: 1.875rem;
   --text-section: 1.375rem;
@@ -172,6 +186,13 @@
   --status-progress: 34 70% 64%;
   --status-done: 160 36% 58%;
   --surface-glow: 176 28% 28%;
+  --error-modal: 220 32% 9%;
+  --error-modal-foreground: 210 30% 97%;
+  --error-modal-muted: 214 14% 74%;
+  --error-modal-border: 218 18% 22%;
+  --error-modal-icon: 28 92% 58%;
+  --error-modal-action: 0 0% 98%;
+  --error-modal-action-foreground: 220 32% 12%;
 
   --shadow-color: 222 50% 2%;
   --shadow-xs: 0 1px 1px hsl(var(--shadow-color) / 0.35);
@@ -186,6 +207,12 @@
   ::before,
   ::after {
     border-color: hsl(var(--border));
+  }
+
+  /* Keep the custom show/hide control as the only reveal affordance. */
+  input[type='password']::-ms-reveal,
+  input[type='password']::-ms-clear {
+    display: none;
   }
 
   body {

@@ -10,3 +10,4 @@ export * from './demo-users.js';
 export * from './profile-policy.js';
 export * from './profile-normalize.js';
 export * from './profile.js';
+export * from './errors.js';

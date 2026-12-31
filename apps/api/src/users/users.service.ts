@@ -1,5 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { toPublicUser } from '../auth/user-mapper';
+import { userNotFoundException } from '../errors/domain-errors';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
@@ -38,7 +39,7 @@ export class UsersService {
       },
     });
     if (!user) {
-      throw new NotFoundException('User not found');
+      throw userNotFoundException();
     }
     return toPublicUser(user);
   }
